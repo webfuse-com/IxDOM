@@ -3,7 +3,6 @@
   "version": "2.0.0",
   "author": "Thassilo M. Schiepanski",
   "type": "module",
-  "description": "",
   "main": "./dist.lib/api.js",
   "types": "./dist.lib/types/api.d.ts",
   "scripts": {

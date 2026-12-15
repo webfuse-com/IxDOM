@@ -1,7 +1,5 @@
 import { join } from "path";
 
-import puppeteer from "puppeteer";
-
 import "./test.js";
 
 

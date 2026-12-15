@@ -6,10 +6,12 @@ import {
 import { type InteractivityChecks, type InteractivityFilterOptions, type InteractivityResult } from "./types.js";
 import {
     callMethod,
+    cloneWithShadow,
     getAttribute,
     getOwnerDocument,
     getShadowRoot,
     getTagName,
+    getVirtualShadowRoot,
     MODAL_DIALOG_SELECTOR,
     readProperty,
     TOP_LAYER_SELECTOR,
@@ -68,8 +70,6 @@ const STRUCTURAL_PARENT_TAG_NAMES: string[] = [ "TABLE", "THEAD", "TBODY", "TFOO
 
 const INLINE_DISPLAY_PATTERN: RegExp = /^(inline$|contents$)/;
 
-const clonedShadowRoots: WeakMap<Element, ShadowRoot> = new WeakMap();
-
 
 function pickCascading(overrides: Partial<InteractivityChecks>): Partial<InteractivityChecks> {
     return Object.fromEntries(
@@ -114,10 +114,6 @@ function collectRescueSelectors(
     );
 }
 
-function getVirtualShadowRoot(virtualElement: Element): ShadowRoot | null {
-    return getShadowRoot(virtualElement) ?? clonedShadowRoots.get(virtualElement) ?? null;
-}
-
 function containsDeep(root: Element | ShadowRoot, selector: string): boolean {
     if(callMethod<Element | null>(root, "querySelector", selector)) return true;
 
@@ -132,68 +128,6 @@ function containsDeep(root: Element | ShadowRoot, selector: string): boolean {
     }
 
     return false;
-}
-
-/**
- * Clone a shadow host by itself. Importing it would copy a clonable shadow root along with it, which is
- * neither serializable nor to be replaced by one that is.
- */
-function cloneHost(node: Element, targetDocument: Document): Element {
-    try {
-        const clone: Element = targetDocument.createElementNS(node.namespaceURI, node.localName);
-
-        // As nodes: attribute names off the parser need not be valid to set by name (e.g., @click)
-        for(const attribute of node.attributes) {
-            clone.setAttributeNode(targetDocument.importNode(attribute, true));
-        }
-
-        return clone;
-    } catch {
-        return targetDocument.importNode(node, false);
-    }
-}
-
-function cloneWithShadow(node: Element, targetDocument: Document): Element {
-    const shadow: ShadowRoot | null = getShadowRoot(node);
-    const clone: Element = shadow ? cloneHost(node, targetDocument) : targetDocument.importNode(node, false);
-
-    if(shadow) {
-        let clonedShadow: ShadowRoot | null = null;
-
-        try {
-            clonedShadow = clone.attachShadow({
-                mode: shadow.mode,
-                serializable: true
-            });
-        } catch {
-            // Copied along with the host after all
-            clonedShadow = getShadowRoot(clone);
-
-            clonedShadow?.replaceChildren();
-        }
-
-        if(clonedShadow) {
-            clonedShadowRoots.set(clone, clonedShadow);
-
-            for(const child of shadow.childNodes) {
-                clonedShadow.appendChild(
-                    (child.nodeType === Node.ELEMENT_NODE)
-                        ? cloneWithShadow(child as Element, targetDocument)
-                        : targetDocument.importNode(child, true)
-                );
-            }
-        }
-    }
-
-    for(const child of readProperty<NodeListOf<ChildNode>>(node, "childNodes") as NodeListOf<ChildNode>) {
-        if(child.nodeType === Node.ELEMENT_NODE) {
-            clone.appendChild(cloneWithShadow(child as Element, targetDocument));
-        } else {
-            clone.appendChild(targetDocument.importNode(child, true));
-        }
-    }
-
-    return clone;
 }
 
 function removeVirtual(virtual: Element): void {

@@ -45,6 +45,7 @@ const nativeDescriptors = /* @__PURE__ */ new Map([
   [DOCUMENT_PROTOTYPES, /* @__PURE__ */ new Map()]
 ]);
 const foreignPrototypes = /* @__PURE__ */ new WeakMap();
+const clonedShadowRoots = /* @__PURE__ */ new WeakMap();
 const registry = globalThis[REGISTRY_KEY] ??= {
   closedShadowRoots: /* @__PURE__ */ new WeakMap(),
   isExposingClosedShadowRoots: false
@@ -232,6 +233,52 @@ function getShadowRoot(element) {
   } catch {
     return null;
   }
+}
+function getVirtualShadowRoot(virtualElement) {
+  return getShadowRoot(virtualElement) ?? clonedShadowRoots.get(virtualElement) ?? null;
+}
+function cloneHost(node, targetDocument) {
+  try {
+    const clone = targetDocument.createElementNS(node.namespaceURI, node.localName);
+    for (const attribute of node.attributes) {
+      clone.setAttributeNode(targetDocument.importNode(attribute, true));
+    }
+    return clone;
+  } catch {
+    return targetDocument.importNode(node, false);
+  }
+}
+function cloneWithShadow(node, targetDocument) {
+  const shadow = getShadowRoot(node);
+  const clone = shadow ? cloneHost(node, targetDocument) : targetDocument.importNode(node, false);
+  if (shadow) {
+    let clonedShadow = null;
+    try {
+      clonedShadow = clone.attachShadow({
+        mode: shadow.mode,
+        serializable: true
+      });
+    } catch {
+      clonedShadow = getShadowRoot(clone);
+      clonedShadow?.replaceChildren();
+    }
+    if (clonedShadow) {
+      clonedShadowRoots.set(clone, clonedShadow);
+      for (const child of shadow.childNodes) {
+        clonedShadow.appendChild(
+          child.nodeType === Node.ELEMENT_NODE ? cloneWithShadow(child, targetDocument) : targetDocument.importNode(child, true)
+        );
+      }
+    }
+  }
+  for (const child of readProperty(node, "childNodes")) {
+    if (child.nodeType === Node.ELEMENT_NODE) {
+      clone.appendChild(cloneWithShadow(child, targetDocument));
+    } else {
+      clone.appendChild(targetDocument.importNode(child, true));
+    }
+  }
+  return clone;
 }
 function isModalDialog(element) {
   return !!MODAL_DIALOG_SELECTOR && getTagName(element).toUpperCase() === "DIALOG" && matches(element, ":modal");
@@ -489,6 +536,7 @@ export {
   MODAL_DIALOG_SELECTOR,
   TOP_LAYER_SELECTOR,
   callMethod,
+  cloneWithShadow,
   closestComposed,
   composedContains,
   exposeClosedShadowRoots,
@@ -511,6 +559,7 @@ export {
   getTagName,
   getViewportScroller,
   getViewportSize,
+  getVirtualShadowRoot,
   hasDistortedGeometry,
   isActivatable,
   isContainingBlock,

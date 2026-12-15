@@ -77,6 +77,8 @@ export declare function memoize<K, V>(name: string, key: K, compute: () => V): V
  */
 export declare function exposeClosedShadowRoots(): void;
 export declare function getShadowRoot(element: Element): ShadowRoot | null;
+export declare function getVirtualShadowRoot(virtualElement: Element): ShadowRoot | null;
+export declare function cloneWithShadow(node: Element, targetDocument: Document): Element;
 export declare function isModalDialog(element: Element): boolean;
 export declare function isInTopLayer(element: Element): boolean;
 export declare function isFocusable(element: Element): boolean;

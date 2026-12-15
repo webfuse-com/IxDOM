@@ -195,3 +195,15 @@ npm run eval:webarena:<subject> -- --verbose --no-headless --split 10,20 --worke
 ``` console
 npm run eval:webarena:_summarize -- <results-date>
 ```
+
+##
+
+<p align="center">
+  <strong>Beyond Markup: DOM Filtering by Interactivity for LLM-Based Web Agents</strong>
+  <br>
+  <sub><a href="https://github.com/t-ski" target="_blank">Thassilo M. Schiepanski</a></sub>
+  &hairsp;
+  <sub><a href="https://github.com/jsnjack" target="_blank">Yauhen Shulitski</a></sub>
+  <br>
+  <sub>Surfly BV</sub>
+</p>

@@ -48,6 +48,7 @@
     [DOCUMENT_PROTOTYPES, /* @__PURE__ */ new Map()]
   ]);
   var foreignPrototypes = /* @__PURE__ */ new WeakMap();
+  var clonedShadowRoots = /* @__PURE__ */ new WeakMap();
   var registry = globalThis[REGISTRY_KEY] ??= {
     closedShadowRoots: /* @__PURE__ */ new WeakMap(),
     isExposingClosedShadowRoots: false
@@ -235,6 +236,52 @@
     } catch {
       return null;
     }
+  }
+  function getVirtualShadowRoot(virtualElement) {
+    return getShadowRoot(virtualElement) ?? clonedShadowRoots.get(virtualElement) ?? null;
+  }
+  function cloneHost(node, targetDocument) {
+    try {
+      const clone = targetDocument.createElementNS(node.namespaceURI, node.localName);
+      for (const attribute of node.attributes) {
+        clone.setAttributeNode(targetDocument.importNode(attribute, true));
+      }
+      return clone;
+    } catch {
+      return targetDocument.importNode(node, false);
+    }
+  }
+  function cloneWithShadow(node, targetDocument) {
+    const shadow = getShadowRoot(node);
+    const clone = shadow ? cloneHost(node, targetDocument) : targetDocument.importNode(node, false);
+    if (shadow) {
+      let clonedShadow = null;
+      try {
+        clonedShadow = clone.attachShadow({
+          mode: shadow.mode,
+          serializable: true
+        });
+      } catch {
+        clonedShadow = getShadowRoot(clone);
+        clonedShadow?.replaceChildren();
+      }
+      if (clonedShadow) {
+        clonedShadowRoots.set(clone, clonedShadow);
+        for (const child of shadow.childNodes) {
+          clonedShadow.appendChild(
+            child.nodeType === Node.ELEMENT_NODE ? cloneWithShadow(child, targetDocument) : targetDocument.importNode(child, true)
+          );
+        }
+      }
+    }
+    for (const child of readProperty(node, "childNodes")) {
+      if (child.nodeType === Node.ELEMENT_NODE) {
+        clone.appendChild(cloneWithShadow(child, targetDocument));
+      } else {
+        clone.appendChild(targetDocument.importNode(child, true));
+      }
+    }
+    return clone;
   }
   function isModalDialog(element) {
     return !!MODAL_DIALOG_SELECTOR && getTagName(element).toUpperCase() === "DIALOG" && matches(element, ":modal");
@@ -1457,7 +1504,6 @@
   var METADATA_TAG_NAMES = ["HEAD"];
   var STRUCTURAL_PARENT_TAG_NAMES = ["TABLE", "THEAD", "TBODY", "TFOOT", "TR", "COLGROUP", "SELECT", "OPTGROUP"];
   var INLINE_DISPLAY_PATTERN = /^(inline$|contents$)/;
-  var clonedShadowRoots = /* @__PURE__ */ new WeakMap();
   function pickCascading(overrides) {
     return Object.fromEntries(
       Object.entries(overrides).filter((entry) => CASCADING_NON_INTERACTIVITY_CHECKS.has(entry[0]))
@@ -1487,9 +1533,6 @@
       [...selectorsByReason].map((entry) => [entry[0], entry[1].join(",")])
     );
   }
-  function getVirtualShadowRoot(virtualElement) {
-    return getShadowRoot(virtualElement) ?? clonedShadowRoots.get(virtualElement) ?? null;
-  }
   function containsDeep(root, selector) {
     if (callMethod(root, "querySelector", selector)) return true;
     const shadow = root.nodeType === Node.ELEMENT_NODE ? getShadowRoot(root) : null;
@@ -1499,49 +1542,6 @@
       if (descendantShadow && containsDeep(descendantShadow, selector)) return true;
     }
     return false;
-  }
-  function cloneHost(node, targetDocument) {
-    try {
-      const clone = targetDocument.createElementNS(node.namespaceURI, node.localName);
-      for (const attribute of node.attributes) {
-        clone.setAttributeNode(targetDocument.importNode(attribute, true));
-      }
-      return clone;
-    } catch {
-      return targetDocument.importNode(node, false);
-    }
-  }
-  function cloneWithShadow(node, targetDocument) {
-    const shadow = getShadowRoot(node);
-    const clone = shadow ? cloneHost(node, targetDocument) : targetDocument.importNode(node, false);
-    if (shadow) {
-      let clonedShadow = null;
-      try {
-        clonedShadow = clone.attachShadow({
-          mode: shadow.mode,
-          serializable: true
-        });
-      } catch {
-        clonedShadow = getShadowRoot(clone);
-        clonedShadow?.replaceChildren();
-      }
-      if (clonedShadow) {
-        clonedShadowRoots.set(clone, clonedShadow);
-        for (const child of shadow.childNodes) {
-          clonedShadow.appendChild(
-            child.nodeType === Node.ELEMENT_NODE ? cloneWithShadow(child, targetDocument) : targetDocument.importNode(child, true)
-          );
-        }
-      }
-    }
-    for (const child of readProperty(node, "childNodes")) {
-      if (child.nodeType === Node.ELEMENT_NODE) {
-        clone.appendChild(cloneWithShadow(child, targetDocument));
-      } else {
-        clone.appendChild(targetDocument.importNode(child, true));
-      }
-    }
-    return clone;
   }
   function removeVirtual(virtual) {
     callMethod(virtual, "remove");
