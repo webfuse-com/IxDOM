@@ -66,7 +66,6 @@ export const DEFAULT_INTERACTIVITY_CHECKS: InteractivityChecks = {
     collapsed: true,
     clipped: true,
     occluded: true,
-    // false
     offScrolled: false, // consider full document
     offViewport: false, // consider full document
     ariaHidden: false,  // might be exclusive to non-GUI navigation

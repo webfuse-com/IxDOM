@@ -15,13 +15,14 @@ import {
   readProperty,
   registry
 } from "./util.dom.js";
-const nativeScrollTo = Element.prototype.scrollTo;
-const nativeScrollIntoView = Element.prototype.scrollIntoView;
+let nativeScrollTo = globalThis.Element?.prototype.scrollTo;
+let nativeScrollIntoView = globalThis.Element?.prototype.scrollIntoView;
+const DOCUMENT_NODE = 9;
+const DOCUMENT_FRAGMENT_NODE = 11;
 const SCROLL_EVENT_TYPES = ["scroll", "scrollend"];
 const TEMPORARY_SCROLL_FRAMES = 2;
 const NEGLIGIBLE_SCROLL_DISTANCE = 2;
 const ONGOING_SCROLL_TIMEOUT = 250;
-const SUPPORTS_SCROLLEND = "onscrollend" in globalThis;
 const state = registry.scroll ??= {
   announcedPositions: /* @__PURE__ */ new WeakMap(),
   temporaryTargets: /* @__PURE__ */ new Map(),
@@ -32,8 +33,25 @@ const state = registry.scroll ??= {
   isCleanupScheduled: false
 };
 let deferredScrollRestoreCbs = null;
+function scrollElementTo(element, options) {
+  (nativeScrollTo ??= Element.prototype.scrollTo).call(element, options);
+}
+function scrollElementIntoView(element, options) {
+  (nativeScrollIntoView ??= Element.prototype.scrollIntoView).call(element, options);
+}
+function supportsScrollEnd() {
+  return "onscrollend" in globalThis;
+}
+function requestFrame(callback) {
+  const requestAnimationFrame = globalThis.requestAnimationFrame;
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(callback);
+  } else {
+    setTimeout(callback, 16);
+  }
+}
 function isDocument(target) {
-  return readProperty(target, "nodeType") === Node.DOCUMENT_NODE;
+  return readProperty(target, "nodeType") === DOCUMENT_NODE;
 }
 function readScrollPosition(target) {
   if (isDocument(target)) {
@@ -71,12 +89,12 @@ function handleScrollEvent(event) {
   state.scrollTimes.set(target, performance.now());
 }
 function isScrolling(target) {
-  return SUPPORTS_SCROLLEND && state.owedScrollEnds.has(target) && performance.now() - (state.scrollTimes.get(target) ?? -Infinity) < ONGOING_SCROLL_TIMEOUT;
+  return supportsScrollEnd() && state.owedScrollEnds.has(target) && performance.now() - (state.scrollTimes.get(target) ?? -Infinity) < ONGOING_SCROLL_TIMEOUT;
 }
 function scheduleCleanup() {
   if (state.isCleanupScheduled) return;
   state.isCleanupScheduled = true;
-  requestAnimationFrame(() => {
+  requestFrame(() => {
     state.isCleanupScheduled = false;
     state.observedRoots = /* @__PURE__ */ new WeakSet();
     for (const [target, frames] of [...state.temporaryTargets]) {
@@ -98,7 +116,7 @@ function trackTemporaryScroll(target) {
     root = readProperty(target, "defaultView");
   } else {
     const rootNode = callMethod(target, "getRootNode");
-    root = rootNode.nodeType === Node.DOCUMENT_FRAGMENT_NODE ? rootNode : readProperty(getOwnerDocument(target), "defaultView");
+    root = rootNode.nodeType === DOCUMENT_FRAGMENT_NODE ? rootNode : readProperty(getOwnerDocument(target), "defaultView");
   }
   if (root && !state.observedRoots.has(root)) {
     state.observedRoots.add(root);
@@ -108,7 +126,7 @@ function trackTemporaryScroll(target) {
   scheduleCleanup();
 }
 function createScrollRestoreCb(target, left, top) {
-  const restoreCb = isDocument(target) ? () => scrollWindowTo(left, top, target) : () => nativeScrollTo.call(target, { left, top, behavior: "instant" });
+  const restoreCb = isDocument(target) ? () => scrollWindowTo(left, top, target) : () => scrollElementTo(target, { left, top, behavior: "instant" });
   if (!deferredScrollRestoreCbs) return restoreCb;
   if (!deferredScrollRestoreCbs.has(target)) {
     deferredScrollRestoreCbs.set(target, restoreCb);
@@ -166,10 +184,10 @@ function getMinScrollPosition(element) {
       const target = getScrollEventTarget(element);
       if (isScrolling(target)) return null;
       trackTemporaryScroll(target);
-      nativeScrollTo.call(element, { left: -rangeX, top: -rangeY, behavior: "instant" });
+      scrollElementTo(element, { left: -rangeX, top: -rangeY, behavior: "instant" });
       isReversedX = isReversedX || read("scrollLeft") < 0;
       isReversedY = isReversedY || read("scrollTop") < 0;
-      nativeScrollTo.call(element, { left: previousLeft, top: previousTop, behavior: "instant" });
+      scrollElementTo(element, { left: previousLeft, top: previousTop, behavior: "instant" });
     }
     return [isReversedX ? -rangeX : 0, isReversedY ? -rangeY : 0];
   });
@@ -189,7 +207,7 @@ function withDeferredScrollRestore(callback) {
 }
 function scrollWindowTo(left, top, targetDocument = document) {
   trackTemporaryScroll(targetDocument);
-  nativeScrollTo.call(getScrollingElement(targetDocument), {
+  scrollElementTo(getScrollingElement(targetDocument), {
     top,
     left,
     behavior: "instant"
@@ -220,7 +238,7 @@ function scrollIntoViewSynchronously(element, policy = { containers: true, viewp
       continue;
     }
     trackTemporaryScroll(currentElement);
-    nativeScrollTo.call(currentElement, {
+    scrollElementTo(currentElement, {
       left: previousLeft + deltaX2,
       top: previousTop + deltaY2,
       behavior: "instant"
@@ -259,7 +277,7 @@ function scrollIntoViewNatively(element, policy) {
   for (const target of targets) {
     trackTemporaryScroll(target);
   }
-  nativeScrollIntoView.call(boxTarget, { block: "center", inline: "center", behavior: "instant" });
+  scrollElementIntoView(boxTarget, { block: "center", inline: "center", behavior: "instant" });
   const restoreCbs = [];
   let isMoved = false;
   targets.forEach((target, index) => {

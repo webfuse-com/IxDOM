@@ -35,21 +35,33 @@ const SCROLL_OVERFLOW_VALUES = ["hidden", "auto", "scroll"];
 const NON_OVERFLOW_DISPLAY_VALUES = ["inline", "contents"];
 const MAX_BOX_TARGET_CANDIDATES = 64;
 const REGISTRY_KEY = /* @__PURE__ */ Symbol.for("IxDOM.registry");
-const ELEMENT_PROTOTYPES = [HTMLElement.prototype, Element.prototype, Node.prototype, EventTarget.prototype];
-const DOCUMENT_PROTOTYPES = [Document.prototype, Node.prototype, EventTarget.prototype];
+const ELEMENT_NODE = 1;
+const DOCUMENT_FRAGMENT_NODE = 11;
+const SHADOWED_PROTOTYPE_NAMES = {
+  element: ["HTMLElement", "Element", "Node", "EventTarget"],
+  document: ["Document", "Node", "EventTarget"]
+};
 const FOREIGN_FORM_TAG = "[object HTMLFormElement]";
 const FOREIGN_DOCUMENT_TAGS = ["[object HTMLDocument]", "[object Document]", "[object XMLDocument]"];
 const hasOwnProperty = Object.prototype.hasOwnProperty;
-const nativeDescriptors = /* @__PURE__ */ new Map([
-  [ELEMENT_PROTOTYPES, /* @__PURE__ */ new Map()],
-  [DOCUMENT_PROTOTYPES, /* @__PURE__ */ new Map()]
-]);
-const foreignPrototypes = /* @__PURE__ */ new WeakMap();
+const nativeDescriptors = {
+  element: /* @__PURE__ */ new Map(),
+  document: /* @__PURE__ */ new Map()
+};
+const foreignKinds = /* @__PURE__ */ new WeakMap();
 const clonedShadowRoots = /* @__PURE__ */ new WeakMap();
 const registry = globalThis[REGISTRY_KEY] ??= {
   closedShadowRoots: /* @__PURE__ */ new WeakMap(),
   isExposingClosedShadowRoots: false
 };
+function getGlobalInterface(name) {
+  const value = globalThis[name];
+  return typeof value === "function" ? value : void 0;
+}
+function isInstanceOf(value, name) {
+  const constructor = getGlobalInterface(name);
+  return !!constructor && value instanceof constructor;
+}
 const supportsSelector = (selector) => {
   try {
     document.createElement("div").matches(selector);
@@ -62,29 +74,35 @@ const MODAL_DIALOG_SELECTOR = supportsSelector("dialog:modal") ? "dialog:modal" 
 const TOP_LAYER_SELECTOR = [":modal", ":popover-open", ":fullscreen"].filter(supportsSelector).join(",");
 const openOrClosedShadowRoot = globalThis.chrome?.dom?.openOrClosedShadowRoot;
 let sessionCaches = null;
-function getShadowedPrototypes(node) {
-  if (node instanceof HTMLFormElement) return ELEMENT_PROTOTYPES;
-  if (node instanceof Element) return null;
-  if (node instanceof Document) return DOCUMENT_PROTOTYPES;
-  if (node instanceof Node) return null;
-  let prototypes = foreignPrototypes.get(node);
-  if (prototypes === void 0) {
+function getShadowedKind(node) {
+  if (isInstanceOf(node, "HTMLFormElement")) return "element";
+  if (isInstanceOf(node, "Element")) return null;
+  if (isInstanceOf(node, "Document")) return "document";
+  if (isInstanceOf(node, "Node")) return null;
+  let kind = foreignKinds.get(node);
+  if (kind === void 0) {
     const tag = Object.prototype.toString.call(node);
-    prototypes = tag === FOREIGN_FORM_TAG ? ELEMENT_PROTOTYPES : FOREIGN_DOCUMENT_TAGS.includes(tag) ? DOCUMENT_PROTOTYPES : null;
-    foreignPrototypes.set(node, prototypes);
+    kind = tag === FOREIGN_FORM_TAG ? "element" : FOREIGN_DOCUMENT_TAGS.includes(tag) ? "document" : null;
+    foreignKinds.set(node, kind);
   }
-  return prototypes;
+  return kind;
 }
-function getNativeDescriptor(prototypes, property) {
-  const descriptors = nativeDescriptors.get(prototypes);
+function getShadowedPrototypes(kind) {
+  return SHADOWED_PROTOTYPE_NAMES[kind].map((name) => getGlobalInterface(name)?.prototype).filter((prototype) => !!prototype);
+}
+function getNativeDescriptor(kind, property) {
+  const descriptors = nativeDescriptors[kind];
   let descriptor = descriptors.get(property);
   if (descriptor === void 0) {
+    const prototypes = getShadowedPrototypes(kind);
     descriptor = null;
     for (const prototype of prototypes) {
       descriptor = Object.getOwnPropertyDescriptor(prototype, property) ?? null;
       if (descriptor) break;
     }
-    descriptors.set(property, descriptor);
+    if (prototypes.length) {
+      descriptors.set(property, descriptor);
+    }
   }
   return descriptor;
 }
@@ -138,15 +156,15 @@ function getAreaRect(area) {
 }
 function readProperty(node, property) {
   if (!hasOwnProperty.call(node, property)) return node[property];
-  const prototypes = getShadowedPrototypes(node);
-  const descriptor = prototypes && getNativeDescriptor(prototypes, property);
+  const kind = getShadowedKind(node);
+  const descriptor = kind && getNativeDescriptor(kind, property);
   if (!descriptor) return node[property];
   return descriptor.get ? descriptor.get.call(node) : descriptor.value;
 }
 function callMethod(node, method, ...args) {
   if (!hasOwnProperty.call(node, method)) return node[method](...args);
-  const prototypes = getShadowedPrototypes(node);
-  const descriptor = prototypes && getNativeDescriptor(prototypes, method);
+  const kind = getShadowedKind(node);
+  const descriptor = kind && getNativeDescriptor(kind, method);
   return (descriptor?.value ?? node[method]).apply(node, args);
 }
 function matches(element, selector) {
@@ -171,7 +189,7 @@ function getParentElement(element) {
   const parent = readProperty(element, "parentElement");
   if (parent) return parent;
   const root = callMethod(element, "getRootNode");
-  return root?.nodeType === Node.DOCUMENT_FRAGMENT_NODE && root.host ? root.host : null;
+  return root?.nodeType === DOCUMENT_FRAGMENT_NODE && root.host ? root.host : null;
 }
 function composedContains(ancestor, element) {
   for (let current = element; current; current = getParentElement(current)) {
@@ -213,8 +231,11 @@ function memoize(name, key, compute) {
 }
 function exposeClosedShadowRoots() {
   if (registry.isExposingClosedShadowRoots) return;
+  const ElementInterface = getGlobalInterface("Element");
+  if (!ElementInterface) return;
   registry.isExposingClosedShadowRoots = true;
-  Element.prototype.attachShadow = new Proxy(Element.prototype.attachShadow, {
+  const prototype = ElementInterface.prototype;
+  prototype.attachShadow = new Proxy(prototype.attachShadow, {
     apply(target, thisArg, args) {
       const shadowRoot = Reflect.apply(target, thisArg, args);
       if (shadowRoot.mode === "closed") {
@@ -226,7 +247,7 @@ function exposeClosedShadowRoots() {
 }
 function getShadowRoot(element) {
   const shadowRoot = readProperty(element, "shadowRoot") ?? registry.closedShadowRoots.get(element) ?? element.openOrClosedShadowRoot ?? openOrClosedShadowRoot?.(element) ?? null;
-  if (shadowRoot || element instanceof Element) return shadowRoot;
+  if (shadowRoot || isInstanceOf(element, "Element")) return shadowRoot;
   try {
     const view = getOwnerDocument(element)?.defaultView;
     return view?.[REGISTRY_KEY]?.closedShadowRoots.get(element) ?? null;
@@ -266,13 +287,13 @@ function cloneWithShadow(node, targetDocument) {
       clonedShadowRoots.set(clone, clonedShadow);
       for (const child of shadow.childNodes) {
         clonedShadow.appendChild(
-          child.nodeType === Node.ELEMENT_NODE ? cloneWithShadow(child, targetDocument) : targetDocument.importNode(child, true)
+          child.nodeType === ELEMENT_NODE ? cloneWithShadow(child, targetDocument) : targetDocument.importNode(child, true)
         );
       }
     }
   }
   for (const child of readProperty(node, "childNodes")) {
-    if (child.nodeType === Node.ELEMENT_NODE) {
+    if (child.nodeType === ELEMENT_NODE) {
       clone.appendChild(cloneWithShadow(child, targetDocument));
     } else {
       clone.appendChild(targetDocument.importNode(child, true));
@@ -485,6 +506,7 @@ function getMapImage(area) {
 }
 function getContentRect(element) {
   const range = callMethod(getOwnerDocument(element), "createRange");
+  if (typeof range.getBoundingClientRect !== "function") return null;
   let rect = null;
   for (const root of [element, getShadowRoot(element)]) {
     if (!root) continue;

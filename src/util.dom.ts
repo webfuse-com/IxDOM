@@ -31,18 +31,26 @@ const NON_OVERFLOW_DISPLAY_VALUES: string[] = [ "inline", "contents" ];
 const MAX_BOX_TARGET_CANDIDATES: number = 64;
 const REGISTRY_KEY: symbol = Symbol.for("IxDOM.registry");
 
+// Node.ELEMENT_NODE and Node.DOCUMENT_FRAGMENT_NODE, without needing a global Node
+const ELEMENT_NODE: number = 1;
+const DOCUMENT_FRAGMENT_NODE: number = 11;
+
 // Only forms and documents expose named items that shadow their DOM members (e.g., <input name="matches">)
-const ELEMENT_PROTOTYPES: object[] = [ HTMLElement.prototype, Element.prototype, Node.prototype, EventTarget.prototype ];
-const DOCUMENT_PROTOTYPES: object[] = [ Document.prototype, Node.prototype, EventTarget.prototype ];
+type ShadowedKind = "element" | "document";
+
+const SHADOWED_PROTOTYPE_NAMES: Record<ShadowedKind, string[]> = {
+    element: [ "HTMLElement", "Element", "Node", "EventTarget" ],
+    document: [ "Document", "Node", "EventTarget" ]
+};
 const FOREIGN_FORM_TAG: string = "[object HTMLFormElement]";
 const FOREIGN_DOCUMENT_TAGS: string[] = [ "[object HTMLDocument]", "[object Document]", "[object XMLDocument]" ];
 
 const hasOwnProperty: (this: object, property: string) => boolean = Object.prototype.hasOwnProperty;
-const nativeDescriptors: Map<object[], Map<string, PropertyDescriptor | null>> = new Map([
-    [ ELEMENT_PROTOTYPES, new Map() ],
-    [ DOCUMENT_PROTOTYPES, new Map() ]
-]);
-const foreignPrototypes: WeakMap<object, object[] | null> = new WeakMap();
+const nativeDescriptors: Record<ShadowedKind, Map<string, PropertyDescriptor | null>> = {
+    element: new Map(),
+    document: new Map()
+};
+const foreignKinds: WeakMap<object, ShadowedKind | null> = new WeakMap();
 const clonedShadowRoots: WeakMap<Element, ShadowRoot> = new WeakMap();
 
 
@@ -106,6 +114,21 @@ export const registry: Registry = ((globalThis as any)[REGISTRY_KEY] ??= {
 });
 
 
+/**
+ * Global DOM interface by name, undefined where there is none (e.g., in Node without a DOM installed).
+ */
+function getGlobalInterface(name: string): Function | undefined {
+    const value: unknown = (globalThis as any)[name];
+
+    return (typeof value === "function") ? value : undefined;
+}
+
+function isInstanceOf(value: unknown, name: string): boolean {
+    const constructor: Function | undefined = getGlobalInterface(name);
+
+    return !!constructor && (value instanceof constructor);
+}
+
 const supportsSelector = (selector: string): boolean => {
     try {
         document.createElement("div").matches(selector);
@@ -127,34 +150,45 @@ const openOrClosedShadowRoot: ((element: Element) => ShadowRoot | null) | undefi
 let sessionCaches: Map<string, Map<unknown, unknown>> | null = null;
 
 
-function getShadowedPrototypes(node: Node): object[] | null {
-    if(node instanceof HTMLFormElement) return ELEMENT_PROTOTYPES;
-    if(node instanceof Element) return null;
-    if(node instanceof Document) return DOCUMENT_PROTOTYPES;
-    if(node instanceof Node) return null;
+function getShadowedKind(node: Node): ShadowedKind | null {
+    if(isInstanceOf(node, "HTMLFormElement")) return "element";
+    if(isInstanceOf(node, "Element")) return null;
+    if(isInstanceOf(node, "Document")) return "document";
+    if(isInstanceOf(node, "Node")) return null;
 
-    // Node of another realm (e.g., within a frame)
-    let prototypes: object[] | null | undefined = foreignPrototypes.get(node);
+    // Node of another realm (e.g., within a frame), or no DOM in this realm
+    let kind: ShadowedKind | null | undefined = foreignKinds.get(node);
 
-    if(prototypes === undefined) {
+    if(kind === undefined) {
         const tag: string = Object.prototype.toString.call(node);
 
-        prototypes = (tag === FOREIGN_FORM_TAG)
-            ? ELEMENT_PROTOTYPES
-            : (FOREIGN_DOCUMENT_TAGS.includes(tag) ? DOCUMENT_PROTOTYPES : null);
+        kind = (tag === FOREIGN_FORM_TAG)
+            ? "element"
+            : (FOREIGN_DOCUMENT_TAGS.includes(tag) ? "document" : null);
 
-        foreignPrototypes.set(node, prototypes);
+        foreignKinds.set(node, kind);
     }
 
-    return prototypes;
+    return kind;
 }
 
-function getNativeDescriptor(prototypes: object[], property: string): PropertyDescriptor | null {
-    const descriptors: Map<string, PropertyDescriptor | null> = nativeDescriptors.get(prototypes) as Map<string, PropertyDescriptor | null>;
+/**
+ * Prototypes holding the DOM members of a kind of node, resolved when needed: none without a DOM.
+ */
+function getShadowedPrototypes(kind: ShadowedKind): object[] {
+    return SHADOWED_PROTOTYPE_NAMES[kind]
+        .map((name: string) => getGlobalInterface(name)?.prototype as object | undefined)
+        .filter((prototype: object | undefined): prototype is object => !!prototype);
+}
+
+function getNativeDescriptor(kind: ShadowedKind, property: string): PropertyDescriptor | null {
+    const descriptors: Map<string, PropertyDescriptor | null> = nativeDescriptors[kind];
 
     let descriptor: PropertyDescriptor | null | undefined = descriptors.get(property);
 
     if(descriptor === undefined) {
+        const prototypes: object[] = getShadowedPrototypes(kind);
+
         descriptor = null;
 
         for(const prototype of prototypes) {
@@ -163,7 +197,10 @@ function getNativeDescriptor(prototypes: object[], property: string): PropertyDe
             if(descriptor) break;
         }
 
-        descriptors.set(property, descriptor);
+        // Nothing to cache until a DOM is there to look in
+        if(prototypes.length) {
+            descriptors.set(property, descriptor);
+        }
     }
 
     return descriptor;
@@ -259,8 +296,8 @@ export function readProperty<T>(node: Node, property: string): T | undefined {
     // DOM members live on prototypes: an own property is either a named item shadowing one, or an expando
     if(!hasOwnProperty.call(node, property)) return (node as any)[property];
 
-    const prototypes: object[] | null = getShadowedPrototypes(node);
-    const descriptor: PropertyDescriptor | null = prototypes && getNativeDescriptor(prototypes, property);
+    const kind: ShadowedKind | null = getShadowedKind(node);
+    const descriptor: PropertyDescriptor | null = kind && getNativeDescriptor(kind, property);
 
     if(!descriptor) return (node as any)[property];
 
@@ -273,8 +310,8 @@ export function readProperty<T>(node: Node, property: string): T | undefined {
 export function callMethod<T>(node: Node, method: string, ...args: unknown[]): T {
     if(!hasOwnProperty.call(node, method)) return (node as any)[method](...args);
 
-    const prototypes: object[] | null = getShadowedPrototypes(node);
-    const descriptor: PropertyDescriptor | null = prototypes && getNativeDescriptor(prototypes, method);
+    const kind: ShadowedKind | null = getShadowedKind(node);
+    const descriptor: PropertyDescriptor | null = kind && getNativeDescriptor(kind, method);
 
     return (descriptor?.value ?? (node as any)[method]).apply(node, args);
 }
@@ -315,7 +352,7 @@ export function getParentElement(element: Element | null): Element | null {
 
     const root: ShadowRoot = callMethod<Node>(element, "getRootNode") as ShadowRoot;
 
-    return ((root?.nodeType === Node.DOCUMENT_FRAGMENT_NODE) && root.host) ? root.host : null;
+    return ((root?.nodeType === DOCUMENT_FRAGMENT_NODE) && root.host) ? root.host : null;
 }
 
 /**
@@ -384,9 +421,16 @@ export function memoize<K, V>(name: string, key: K, compute: () => V): V {
 export function exposeClosedShadowRoots(): void {
     if(registry.isExposingClosedShadowRoots) return;
 
+    const ElementInterface: Function | undefined = getGlobalInterface("Element");
+
+    // No DOM (yet): nothing to record
+    if(!ElementInterface) return;
+
     registry.isExposingClosedShadowRoots = true;
 
-    Element.prototype.attachShadow = new Proxy(Element.prototype.attachShadow, {
+    const prototype: Element = ElementInterface.prototype;
+
+    prototype.attachShadow = new Proxy(prototype.attachShadow, {
         apply(target: Element["attachShadow"], thisArg: Element, args: [ ShadowRootInit ]): ShadowRoot {
             const shadowRoot: ShadowRoot = Reflect.apply(target, thisArg, args);
 
@@ -406,7 +450,7 @@ export function getShadowRoot(element: Element): ShadowRoot | null {
         ?? openOrClosedShadowRoot?.(element)
         ?? null;
 
-    if(shadowRoot || (element instanceof Element)) return shadowRoot;
+    if(shadowRoot || isInstanceOf(element, "Element")) return shadowRoot;
 
     // Element of another realm: closed shadow roots are recorded by the instance exposing them there
     try {
@@ -465,7 +509,7 @@ export function cloneWithShadow(node: Element, targetDocument: Document): Elemen
 
             for(const child of shadow.childNodes) {
                 clonedShadow.appendChild(
-                    (child.nodeType === Node.ELEMENT_NODE)
+                    (child.nodeType === ELEMENT_NODE)
                         ? cloneWithShadow(child as Element, targetDocument)
                         : targetDocument.importNode(child, true)
                 );
@@ -474,7 +518,7 @@ export function cloneWithShadow(node: Element, targetDocument: Document): Elemen
     }
 
     for(const child of readProperty<NodeListOf<ChildNode>>(node, "childNodes") as NodeListOf<ChildNode>) {
-        if(child.nodeType === Node.ELEMENT_NODE) {
+        if(child.nodeType === ELEMENT_NODE) {
             clone.appendChild(cloneWithShadow(child as Element, targetDocument));
         } else {
             clone.appendChild(targetDocument.importNode(child, true));
@@ -825,6 +869,9 @@ export function getMapImage(area: Element): Element | null {
  */
 export function getContentRect(element: Element): DOMRect | null {
     const range: Range = callMethod<Range>(getOwnerDocument(element), "createRange");
+
+    // Not implemented without layout (e.g., jsdom)
+    if(typeof range.getBoundingClientRect !== "function") return null;
 
     let rect: DOMRect | null = null;
 

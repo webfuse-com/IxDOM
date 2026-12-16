@@ -38,21 +38,33 @@
   var NON_OVERFLOW_DISPLAY_VALUES = ["inline", "contents"];
   var MAX_BOX_TARGET_CANDIDATES = 64;
   var REGISTRY_KEY = /* @__PURE__ */ Symbol.for("IxDOM.registry");
-  var ELEMENT_PROTOTYPES = [HTMLElement.prototype, Element.prototype, Node.prototype, EventTarget.prototype];
-  var DOCUMENT_PROTOTYPES = [Document.prototype, Node.prototype, EventTarget.prototype];
+  var ELEMENT_NODE = 1;
+  var DOCUMENT_FRAGMENT_NODE = 11;
+  var SHADOWED_PROTOTYPE_NAMES = {
+    element: ["HTMLElement", "Element", "Node", "EventTarget"],
+    document: ["Document", "Node", "EventTarget"]
+  };
   var FOREIGN_FORM_TAG = "[object HTMLFormElement]";
   var FOREIGN_DOCUMENT_TAGS = ["[object HTMLDocument]", "[object Document]", "[object XMLDocument]"];
   var hasOwnProperty = Object.prototype.hasOwnProperty;
-  var nativeDescriptors = /* @__PURE__ */ new Map([
-    [ELEMENT_PROTOTYPES, /* @__PURE__ */ new Map()],
-    [DOCUMENT_PROTOTYPES, /* @__PURE__ */ new Map()]
-  ]);
-  var foreignPrototypes = /* @__PURE__ */ new WeakMap();
+  var nativeDescriptors = {
+    element: /* @__PURE__ */ new Map(),
+    document: /* @__PURE__ */ new Map()
+  };
+  var foreignKinds = /* @__PURE__ */ new WeakMap();
   var clonedShadowRoots = /* @__PURE__ */ new WeakMap();
   var registry = globalThis[REGISTRY_KEY] ??= {
     closedShadowRoots: /* @__PURE__ */ new WeakMap(),
     isExposingClosedShadowRoots: false
   };
+  function getGlobalInterface(name) {
+    const value = globalThis[name];
+    return typeof value === "function" ? value : void 0;
+  }
+  function isInstanceOf(value, name) {
+    const constructor = getGlobalInterface(name);
+    return !!constructor && value instanceof constructor;
+  }
   var supportsSelector = (selector) => {
     try {
       document.createElement("div").matches(selector);
@@ -65,29 +77,35 @@
   var TOP_LAYER_SELECTOR = [":modal", ":popover-open", ":fullscreen"].filter(supportsSelector).join(",");
   var openOrClosedShadowRoot = globalThis.chrome?.dom?.openOrClosedShadowRoot;
   var sessionCaches = null;
-  function getShadowedPrototypes(node) {
-    if (node instanceof HTMLFormElement) return ELEMENT_PROTOTYPES;
-    if (node instanceof Element) return null;
-    if (node instanceof Document) return DOCUMENT_PROTOTYPES;
-    if (node instanceof Node) return null;
-    let prototypes = foreignPrototypes.get(node);
-    if (prototypes === void 0) {
+  function getShadowedKind(node) {
+    if (isInstanceOf(node, "HTMLFormElement")) return "element";
+    if (isInstanceOf(node, "Element")) return null;
+    if (isInstanceOf(node, "Document")) return "document";
+    if (isInstanceOf(node, "Node")) return null;
+    let kind = foreignKinds.get(node);
+    if (kind === void 0) {
       const tag = Object.prototype.toString.call(node);
-      prototypes = tag === FOREIGN_FORM_TAG ? ELEMENT_PROTOTYPES : FOREIGN_DOCUMENT_TAGS.includes(tag) ? DOCUMENT_PROTOTYPES : null;
-      foreignPrototypes.set(node, prototypes);
+      kind = tag === FOREIGN_FORM_TAG ? "element" : FOREIGN_DOCUMENT_TAGS.includes(tag) ? "document" : null;
+      foreignKinds.set(node, kind);
     }
-    return prototypes;
+    return kind;
   }
-  function getNativeDescriptor(prototypes, property) {
-    const descriptors = nativeDescriptors.get(prototypes);
+  function getShadowedPrototypes(kind) {
+    return SHADOWED_PROTOTYPE_NAMES[kind].map((name) => getGlobalInterface(name)?.prototype).filter((prototype) => !!prototype);
+  }
+  function getNativeDescriptor(kind, property) {
+    const descriptors = nativeDescriptors[kind];
     let descriptor = descriptors.get(property);
     if (descriptor === void 0) {
+      const prototypes = getShadowedPrototypes(kind);
       descriptor = null;
       for (const prototype of prototypes) {
         descriptor = Object.getOwnPropertyDescriptor(prototype, property) ?? null;
         if (descriptor) break;
       }
-      descriptors.set(property, descriptor);
+      if (prototypes.length) {
+        descriptors.set(property, descriptor);
+      }
     }
     return descriptor;
   }
@@ -141,15 +159,15 @@
   }
   function readProperty(node, property) {
     if (!hasOwnProperty.call(node, property)) return node[property];
-    const prototypes = getShadowedPrototypes(node);
-    const descriptor = prototypes && getNativeDescriptor(prototypes, property);
+    const kind = getShadowedKind(node);
+    const descriptor = kind && getNativeDescriptor(kind, property);
     if (!descriptor) return node[property];
     return descriptor.get ? descriptor.get.call(node) : descriptor.value;
   }
   function callMethod(node, method, ...args) {
     if (!hasOwnProperty.call(node, method)) return node[method](...args);
-    const prototypes = getShadowedPrototypes(node);
-    const descriptor = prototypes && getNativeDescriptor(prototypes, method);
+    const kind = getShadowedKind(node);
+    const descriptor = kind && getNativeDescriptor(kind, method);
     return (descriptor?.value ?? node[method]).apply(node, args);
   }
   function matches(element, selector) {
@@ -174,7 +192,7 @@
     const parent = readProperty(element, "parentElement");
     if (parent) return parent;
     const root = callMethod(element, "getRootNode");
-    return root?.nodeType === Node.DOCUMENT_FRAGMENT_NODE && root.host ? root.host : null;
+    return root?.nodeType === DOCUMENT_FRAGMENT_NODE && root.host ? root.host : null;
   }
   function composedContains(ancestor, element) {
     for (let current = element; current; current = getParentElement(current)) {
@@ -216,8 +234,11 @@
   }
   function exposeClosedShadowRoots() {
     if (registry.isExposingClosedShadowRoots) return;
+    const ElementInterface = getGlobalInterface("Element");
+    if (!ElementInterface) return;
     registry.isExposingClosedShadowRoots = true;
-    Element.prototype.attachShadow = new Proxy(Element.prototype.attachShadow, {
+    const prototype = ElementInterface.prototype;
+    prototype.attachShadow = new Proxy(prototype.attachShadow, {
       apply(target, thisArg, args) {
         const shadowRoot = Reflect.apply(target, thisArg, args);
         if (shadowRoot.mode === "closed") {
@@ -229,7 +250,7 @@
   }
   function getShadowRoot(element) {
     const shadowRoot = readProperty(element, "shadowRoot") ?? registry.closedShadowRoots.get(element) ?? element.openOrClosedShadowRoot ?? openOrClosedShadowRoot?.(element) ?? null;
-    if (shadowRoot || element instanceof Element) return shadowRoot;
+    if (shadowRoot || isInstanceOf(element, "Element")) return shadowRoot;
     try {
       const view = getOwnerDocument(element)?.defaultView;
       return view?.[REGISTRY_KEY]?.closedShadowRoots.get(element) ?? null;
@@ -269,13 +290,13 @@
         clonedShadowRoots.set(clone, clonedShadow);
         for (const child of shadow.childNodes) {
           clonedShadow.appendChild(
-            child.nodeType === Node.ELEMENT_NODE ? cloneWithShadow(child, targetDocument) : targetDocument.importNode(child, true)
+            child.nodeType === ELEMENT_NODE ? cloneWithShadow(child, targetDocument) : targetDocument.importNode(child, true)
           );
         }
       }
     }
     for (const child of readProperty(node, "childNodes")) {
-      if (child.nodeType === Node.ELEMENT_NODE) {
+      if (child.nodeType === ELEMENT_NODE) {
         clone.appendChild(cloneWithShadow(child, targetDocument));
       } else {
         clone.appendChild(targetDocument.importNode(child, true));
@@ -488,6 +509,7 @@
   }
   function getContentRect(element) {
     const range = callMethod(getOwnerDocument(element), "createRange");
+    if (typeof range.getBoundingClientRect !== "function") return null;
     let rect = null;
     for (const root of [element, getShadowRoot(element)]) {
       if (!root) continue;
@@ -537,13 +559,14 @@
   }
 
   // src/util.scroll.ts
-  var nativeScrollTo = Element.prototype.scrollTo;
-  var nativeScrollIntoView = Element.prototype.scrollIntoView;
+  var nativeScrollTo = globalThis.Element?.prototype.scrollTo;
+  var nativeScrollIntoView = globalThis.Element?.prototype.scrollIntoView;
+  var DOCUMENT_NODE = 9;
+  var DOCUMENT_FRAGMENT_NODE2 = 11;
   var SCROLL_EVENT_TYPES = ["scroll", "scrollend"];
   var TEMPORARY_SCROLL_FRAMES = 2;
   var NEGLIGIBLE_SCROLL_DISTANCE = 2;
   var ONGOING_SCROLL_TIMEOUT = 250;
-  var SUPPORTS_SCROLLEND = "onscrollend" in globalThis;
   var state = registry.scroll ??= {
     announcedPositions: /* @__PURE__ */ new WeakMap(),
     temporaryTargets: /* @__PURE__ */ new Map(),
@@ -554,8 +577,25 @@
     isCleanupScheduled: false
   };
   var deferredScrollRestoreCbs = null;
+  function scrollElementTo(element, options) {
+    (nativeScrollTo ??= Element.prototype.scrollTo).call(element, options);
+  }
+  function scrollElementIntoView(element, options) {
+    (nativeScrollIntoView ??= Element.prototype.scrollIntoView).call(element, options);
+  }
+  function supportsScrollEnd() {
+    return "onscrollend" in globalThis;
+  }
+  function requestFrame(callback) {
+    const requestAnimationFrame = globalThis.requestAnimationFrame;
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(callback);
+    } else {
+      setTimeout(callback, 16);
+    }
+  }
   function isDocument(target) {
-    return readProperty(target, "nodeType") === Node.DOCUMENT_NODE;
+    return readProperty(target, "nodeType") === DOCUMENT_NODE;
   }
   function readScrollPosition(target) {
     if (isDocument(target)) {
@@ -593,12 +633,12 @@
     state.scrollTimes.set(target, performance.now());
   }
   function isScrolling(target) {
-    return SUPPORTS_SCROLLEND && state.owedScrollEnds.has(target) && performance.now() - (state.scrollTimes.get(target) ?? -Infinity) < ONGOING_SCROLL_TIMEOUT;
+    return supportsScrollEnd() && state.owedScrollEnds.has(target) && performance.now() - (state.scrollTimes.get(target) ?? -Infinity) < ONGOING_SCROLL_TIMEOUT;
   }
   function scheduleCleanup() {
     if (state.isCleanupScheduled) return;
     state.isCleanupScheduled = true;
-    requestAnimationFrame(() => {
+    requestFrame(() => {
       state.isCleanupScheduled = false;
       state.observedRoots = /* @__PURE__ */ new WeakSet();
       for (const [target, frames] of [...state.temporaryTargets]) {
@@ -620,7 +660,7 @@
       root = readProperty(target, "defaultView");
     } else {
       const rootNode = callMethod(target, "getRootNode");
-      root = rootNode.nodeType === Node.DOCUMENT_FRAGMENT_NODE ? rootNode : readProperty(getOwnerDocument(target), "defaultView");
+      root = rootNode.nodeType === DOCUMENT_FRAGMENT_NODE2 ? rootNode : readProperty(getOwnerDocument(target), "defaultView");
     }
     if (root && !state.observedRoots.has(root)) {
       state.observedRoots.add(root);
@@ -630,7 +670,7 @@
     scheduleCleanup();
   }
   function createScrollRestoreCb(target, left, top) {
-    const restoreCb = isDocument(target) ? () => scrollWindowTo(left, top, target) : () => nativeScrollTo.call(target, { left, top, behavior: "instant" });
+    const restoreCb = isDocument(target) ? () => scrollWindowTo(left, top, target) : () => scrollElementTo(target, { left, top, behavior: "instant" });
     if (!deferredScrollRestoreCbs) return restoreCb;
     if (!deferredScrollRestoreCbs.has(target)) {
       deferredScrollRestoreCbs.set(target, restoreCb);
@@ -688,10 +728,10 @@
         const target = getScrollEventTarget(element);
         if (isScrolling(target)) return null;
         trackTemporaryScroll(target);
-        nativeScrollTo.call(element, { left: -rangeX, top: -rangeY, behavior: "instant" });
+        scrollElementTo(element, { left: -rangeX, top: -rangeY, behavior: "instant" });
         isReversedX = isReversedX || read("scrollLeft") < 0;
         isReversedY = isReversedY || read("scrollTop") < 0;
-        nativeScrollTo.call(element, { left: previousLeft, top: previousTop, behavior: "instant" });
+        scrollElementTo(element, { left: previousLeft, top: previousTop, behavior: "instant" });
       }
       return [isReversedX ? -rangeX : 0, isReversedY ? -rangeY : 0];
     });
@@ -711,7 +751,7 @@
   }
   function scrollWindowTo(left, top, targetDocument = document) {
     trackTemporaryScroll(targetDocument);
-    nativeScrollTo.call(getScrollingElement(targetDocument), {
+    scrollElementTo(getScrollingElement(targetDocument), {
       top,
       left,
       behavior: "instant"
@@ -742,7 +782,7 @@
         continue;
       }
       trackTemporaryScroll(currentElement);
-      nativeScrollTo.call(currentElement, {
+      scrollElementTo(currentElement, {
         left: previousLeft + deltaX2,
         top: previousTop + deltaY2,
         behavior: "instant"
@@ -781,7 +821,7 @@
     for (const target of targets) {
       trackTemporaryScroll(target);
     }
-    nativeScrollIntoView.call(boxTarget, { block: "center", inline: "center", behavior: "instant" });
+    scrollElementIntoView(boxTarget, { block: "center", inline: "center", behavior: "instant" });
     const restoreCbs = [];
     let isMoved = false;
     targets.forEach((target, index) => {
@@ -1046,7 +1086,6 @@
     collapsed: true,
     clipped: true,
     occluded: true,
-    // false
     offScrolled: false,
     // consider full document
     offViewport: false,
@@ -1749,6 +1788,7 @@
   exposeClosedShadowRoots();
   observeScrollEvents();
   window.IxDOM = {
+    DEFAULT_INTERACTIVITY_CHECKS,
     checkInteractivity,
     filterInteractive
   };

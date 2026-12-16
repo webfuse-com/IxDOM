@@ -1,4 +1,4 @@
-export { checkInteractivity } from "./check-interactivity.js";
+export { DEFAULT_INTERACTIVITY_CHECKS, checkInteractivity } from "./check-interactivity.js";
 export { filterInteractive } from "./filter-interactive.js";
 export { exposeClosedShadowRoots } from "./util.dom.js";
 export { observeScrollEvents } from "./util.scroll.js";

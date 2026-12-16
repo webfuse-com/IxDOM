@@ -18,8 +18,16 @@ import {
 } from "./util.dom.js";
 
 
-const nativeScrollTo: (this: Element, options: ScrollToOptions) => void = Element.prototype.scrollTo;
-const nativeScrollIntoView: (this: Element, options: ScrollIntoViewOptions) => void = Element.prototype.scrollIntoView;
+type ScrollTo = (this: Element, options: ScrollToOptions) => void;
+type ScrollIntoView = (this: Element, options: ScrollIntoViewOptions) => void;
+
+// Taken before page scripts may replace them, where there is a DOM at load; otherwise once first needed
+let nativeScrollTo: ScrollTo | undefined = (globalThis as any).Element?.prototype.scrollTo;
+let nativeScrollIntoView: ScrollIntoView | undefined = (globalThis as any).Element?.prototype.scrollIntoView;
+
+// Node.DOCUMENT_NODE and Node.DOCUMENT_FRAGMENT_NODE, without needing a global Node
+const DOCUMENT_NODE: number = 9;
+const DOCUMENT_FRAGMENT_NODE: number = 11;
 
 const SCROLL_EVENT_TYPES: string[] = [ "scroll", "scrollend" ];
 // Frames for which a temporarily scrolled target is remembered: its events are dispatched on the next frame
@@ -28,7 +36,6 @@ const TEMPORARY_SCROLL_FRAMES: number = 2;
 const NEGLIGIBLE_SCROLL_DISTANCE: number = 2;
 // Time after a scroll event within which a scroll that has not ended yet is taken for ongoing
 const ONGOING_SCROLL_TIMEOUT: number = 250;
-const SUPPORTS_SCROLLEND: boolean = "onscrollend" in globalThis;
 
 interface ScrollState {
     // Scroll positions as last made known to the page through a scroll event (document for the window)
@@ -71,8 +78,32 @@ export interface ScrollIntoViewOutcome {
 }
 
 
+function scrollElementTo(element: Element, options: ScrollToOptions): void {
+    (nativeScrollTo ??= Element.prototype.scrollTo).call(element, options);
+}
+
+function scrollElementIntoView(element: Element, options: ScrollIntoViewOptions): void {
+    (nativeScrollIntoView ??= Element.prototype.scrollIntoView).call(element, options);
+}
+
+function supportsScrollEnd(): boolean {
+    return "onscrollend" in globalThis;
+}
+
+function requestFrame(callback: () => void): void {
+    const requestAnimationFrame: ((callback: FrameRequestCallback) => number) | undefined =
+        (globalThis as any).requestAnimationFrame;
+
+    // E.g., jsdom without pretendToBeVisual
+    if(typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(callback);
+    } else {
+        setTimeout(callback, 16);
+    }
+}
+
 function isDocument(target: EventTarget): target is Document {
-    return readProperty<number>(target as Node, "nodeType") === Node.DOCUMENT_NODE;
+    return readProperty<number>(target as Node, "nodeType") === DOCUMENT_NODE;
 }
 
 function readScrollPosition(target: EventTarget): [ number, number ] {
@@ -141,7 +172,7 @@ function handleScrollEvent(event: Event): void {
  * the scroll has not ended. Scrolling it temporarily would abort that scroll for good.
  */
 function isScrolling(target: EventTarget): boolean {
-    return SUPPORTS_SCROLLEND
+    return supportsScrollEnd()
         && state.owedScrollEnds.has(target)
         && ((performance.now() - (state.scrollTimes.get(target) ?? -Infinity)) < ONGOING_SCROLL_TIMEOUT);
 }
@@ -151,7 +182,7 @@ function scheduleCleanup(): void {
 
     state.isCleanupScheduled = true;
 
-    requestAnimationFrame(() => {
+    requestFrame(() => {
         state.isCleanupScheduled = false;
         state.observedRoots = new WeakSet();
 
@@ -183,7 +214,7 @@ function trackTemporaryScroll(target: EventTarget): void {
         // Scroll events do not leave shadow trees
         const rootNode: Node = callMethod<Node>(target as Element, "getRootNode");
 
-        root = (rootNode.nodeType === Node.DOCUMENT_FRAGMENT_NODE)
+        root = (rootNode.nodeType === DOCUMENT_FRAGMENT_NODE)
             ? rootNode
             : readProperty<Window | null>(getOwnerDocument(target as Element), "defaultView");
     }
@@ -203,7 +234,7 @@ function trackTemporaryScroll(target: EventTarget): void {
 function createScrollRestoreCb(target: Element | Document, left: number, top: number): () => void {
     const restoreCb: () => void = isDocument(target)
         ? () => scrollWindowTo(left, top, target)
-        : () => nativeScrollTo.call(target, { left, top, behavior: "instant" });
+        : () => scrollElementTo(target as Element, { left, top, behavior: "instant" });
 
     if(!deferredScrollRestoreCbs) return restoreCb;
 
@@ -306,12 +337,12 @@ export function getMinScrollPosition(element: Element): [ number, number ] | nul
 
             trackTemporaryScroll(target);
 
-            nativeScrollTo.call(element, { left: -rangeX, top: -rangeY, behavior: "instant" });
+            scrollElementTo(element, { left: -rangeX, top: -rangeY, behavior: "instant" });
 
             isReversedX = isReversedX || (read("scrollLeft") < 0);
             isReversedY = isReversedY || (read("scrollTop") < 0);
 
-            nativeScrollTo.call(element, { left: previousLeft, top: previousTop, behavior: "instant" });
+            scrollElementTo(element, { left: previousLeft, top: previousTop, behavior: "instant" });
         }
 
         return [ isReversedX ? -rangeX : 0, isReversedY ? -rangeY : 0 ] as [ number, number ];
@@ -346,7 +377,7 @@ export function withDeferredScrollRestore<T>(callback: () => T): T {
 export function scrollWindowTo(left: number, top: number, targetDocument: Document = document): void {
     trackTemporaryScroll(targetDocument);
 
-    nativeScrollTo.call(getScrollingElement(targetDocument), {
+    scrollElementTo(getScrollingElement(targetDocument), {
         top,
         left,
         behavior: "instant"
@@ -405,7 +436,7 @@ export function scrollIntoViewSynchronously(
 
         trackTemporaryScroll(currentElement);
 
-        nativeScrollTo.call(currentElement, {
+        scrollElementTo(currentElement, {
             left: previousLeft + deltaX,
             top: previousTop + deltaY,
             behavior: "instant"
@@ -467,7 +498,7 @@ export function scrollIntoViewNatively(element: Element, policy: ScrollIntoViewP
         trackTemporaryScroll(target);
     }
 
-    nativeScrollIntoView.call(boxTarget, { block: "center", inline: "center", behavior: "instant" });
+    scrollElementIntoView(boxTarget, { block: "center", inline: "center", behavior: "instant" });
 
     const restoreCbs: (() => void)[] = [];
 
