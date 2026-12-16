@@ -3,113 +3,196 @@
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Is Interactive?</title>
+        <meta name="description" content="Interactive demo: render any UI from HTML and check which of its elements are interactive.">
+        <meta name="theme-color" content="#080F0F">
+        <title>IxDOM | Demo</title>
         <link rel="stylesheet" href="./demo.css">
-        <script src="../dist/api.browser.js"></script>
+        <script src="../dist.browser/IxDOM.js"></script>
     </head>
     <body>
-        <!-- Example page -->
-        <section class="panel" id="page">
-            <demo-page>
-                <template shadowrootmode="open">
-                    <link rel="stylesheet" href="./demo.page.css">
-                    <header>
-                        <h1>DEMO</h1>
+        <header>
+            <h1>
+                IxDOM &hairsp; | &hairsp; Demo
+                <div class="tooltip tooltip--highlight">
+                    <div class="tooltip-content" popover="manual">
                         <p>
-                            Add elements – check interactivity!
+                            Evaluate DOM element interactivity and filter the DOM for interactive subtrees. For instance, to ground a web agent with DOM snapshots that approximate GUI snapshots.
                         </p>
-                    </header>
-                    <main>
-                        <!-- Dynamically appended -->
-                        
-                    </main>
-                </template>
-            </demo-page>
-            <script>
-                customElements.define("demo-page", class extends HTMLElement {});
-            </script>
-        </section>
-        <!-- Interactive controls -->
-        <section class="panel" id="controls">
-            <textarea
-                id="controls-css"
-                placeholder="position: absolute;&#10;left: -1000px;"
-                value="margin-top: 200vh;&#10;width: 100px;&#10;height: 100px;"
-            ></textarea>
-            <button onclick="DEMO.addElement()">
-                ADD ELEMENT
-            </button>
-            <div id="controls-ids"></div>
-            <hr>
-            <div style="text-align: center;">
-                Target: &hairsp; <input id="controls-id" placeholder="#0">
-            </div>
-            <button onclick="DEMO.checkInteractivity()">
-                <tt>checkInteractivity()</tt>
-            </button>
-            <pre id="controls-result-checkInteractivity"></pre>
-            <hr>
-            <button onclick="DEMO.filterInteractive()">
-                <tt>filterInteractive()</tt>
-            </button>
-            <span id="controls-result-filterInteractive"></span>
-            <hr>
-            <!-- Check toggles -->
-            <ul>
-                <li>
-                    <input name="clipped" type="checkbox" onchange="DEMO.toggleCheck('clipped')" checked>
-                    <label>clipped</label>
-                </li>
-                <li>
-                    <input name="collapsed" type="checkbox" onchange="DEMO.toggleCheck('collapsed')" checked>
-                    <label>collapsed</label>
-                </li>
-                <li>
-                    <input name="disabled" type="checkbox" onchange="DEMO.toggleCheck('disabled')" checked>
-                    <label>disabled</label>
-                </li>
-                <li>
-                    <input name="disconnected" type="checkbox" onchange="DEMO.toggleCheck('disconnected')" checked>
-                    <label>disconnected</label>
-                </li>
-                <li>
-                    <input name="hidden" type="checkbox" onchange="DEMO.toggleCheck('hidden')" checked>
-                    <label>hidden</label>
-                </li>
-                <li>
-                    <input name="inert" type="checkbox" onchange="DEMO.toggleCheck('inert')" checked>
-                    <label>inert</label>
-                </li>
-                <li>
-                    <input name="invisible" type="checkbox" onchange="DEMO.toggleCheck('invisible')" checked>
-                    <label>invisible</label>
-                </li>
-                <li>
-                    <input name="modalBlocked" type="checkbox" onchange="DEMO.toggleCheck('modalBlocked')" checked>
-                    <label>modalBlocked</label>
-                </li>
-                <li>
-                    <input name="occluded" type="checkbox" onchange="DEMO.toggleCheck('occluded')" checked>
-                    <label>occluded</label>
-                </li>
-                <li>
-                    <input name="unclickable" type="checkbox" onchange="DEMO.toggleCheck('unclickable')" checked>
-                    <label>unclickable</label>
-                </li>
-                <li>
-                    <input name="ariaHidden" type="checkbox" onchange="DEMO.toggleCheck('ariaHidden')">
-                    <label>ariaHidden</label>
-                </li>
-                <li>
-                    <input name="offScrolled" type="checkbox" onchange="DEMO.toggleCheck('offScrolled')">
-                    <label>offScrolled</label>
-                </li>
-                <li>
-                    <input name="offViewport" type="checkbox" onchange="DEMO.toggleCheck('offViewport')">
-                    <label>offViewport</label>
-                </li>
-            </ul>
-        </section>
+                    </div>
+                </div>
+            </h1>
+            <nav>
+                <a class="button button--l button--light" target="_blank" href="https://github.com/webfuse-com/IxDOM">
+                    <img src="./res/github-logo.webp" alt="GitHub">
+                </a>
+                <!-- <a class="button button--l button--light" target="_blank" href="#">
+                    <img src="./res/arxiv-logo.webp" alt="arXiv">
+                </a> -->
+            </nav>
+        </header>
+        <main>
+            <section class="panel">
+                <div class="card hide-l">
+                    <h2>Input</h2>
+                </div>
+                <div class="content">
+                    <textarea name="html-input" placeholder="HTML input" spellcheck="false" aria-label="HTML input"></textarea>
+                    <button type="button" class="button clear-button" data-clear="html-input">Clear</button>
+                </div>
+                <div class="card flex flex--wrap flex--s">
+                    <label for="target">
+                        <div class="tooltip">
+                            <div class="tooltip-content" popover="manual">
+                                <p>
+                                    CSS selector of the elements to check with <code>checkInteractivity()</code>, e.g., <code>button</code> or <code>#submit</code>.
+                                    Results update live.
+                                </p>
+                            </div>
+                        </div>
+                        <code>
+                            target
+                        </code>
+                        <input type="text" id="target" name="target" placeholder="button" autocomplete="off" spellcheck="false">
+                    </label>
+                </div>
+                <hr>
+                <div class="card stack">
+                    <div class="flex flex--xs">
+                        <h2>Checks</h2>
+                        <div class="tooltip">
+                            <div class="tooltip-content" popover="manual">
+                                <p>
+                                    Toggle which interactivity checks apply.
+                                </p>
+                            </div>
+                        </div>
+                        <div class="flex-space"></div>
+                        <button type="button" class="button button--s" data-check-selection="defaults">Defaults</button>
+                        <button type="button" class="button button--s" data-check-selection="all">All</button>
+                        <button type="button" class="button button--s" data-check-selection="none">None</button>
+                    </div>
+                    <form name="checks">
+                        <!-- Generated from IxDOM.DEFAULT_INTERACTIVITY_CHECKS -->
+                    </form>
+                </div>
+            </section>
+            <div class="resizer" role="separator"></div>
+            <section class="panel">
+                <div class="card hide-l">
+                    <h2>Results</h2>
+                </div>
+                <div class="tabs">
+                    <div class="tabs-body">
+                        <div class="content" data-output="checkInteractivity">
+                            <textarea name="check-output" readonly aria-label="checkInteractivity() results"></textarea>
+                            <button type="button" class="button copy-button" data-copy="check-output">Copy</button>
+                        </div>
+                        <div class="content" data-output="filterInteractive">
+                            <textarea name="filter-output" readonly aria-label="filterInteractive() result"></textarea>
+                            <button type="button" class="button copy-button" data-copy="filter-output">Copy</button>
+                        </div>
+                    </div>
+                    <div class="card stack stack--xs">
+                        <div class="flex flex--wrap flex--s">
+                            <div class="flex flex--xs">
+                                <p class="nowrap">
+                                    ⏱️ &hairsp;
+                                    <span data-key="duration">–</span> ms
+                                </p>
+                                <div class="tooltip">
+                                    <div class="tooltip-content" popover="manual">
+                                        <p>
+                                            Duration of the last call in milliseconds (per tab).
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="flex-space"></div>
+                            <div class="flex flex--xs">
+                                <span class="text-primary text-l nowrap">
+                                    📦 &hairsp;
+                                    <b data-key="sizeRatio">x</b> %
+                                </span>
+                                <div class="tooltip">
+                                    <div class="tooltip-content" popover="manual">
+                                        <p>
+                                            Output size percentage compared to HTML input size (per raw bytes).
+                                        </p>
+                                    </div>
+                                </div>
+                                <span class="nowrap">
+                                    (
+                                        <span class="text-primary"><span data-key="outputSize">y</span></span>
+                                        /
+                                        <span data-key="inputSize">z</span>
+                                    )
+                                </span>
+                                <span class="nowrap">
+                                    ~ <span data-key="tokenEstimate">T</span> Tokens
+                                </span>
+                                <div class="tooltip">
+                                    <div class="tooltip-content" popover="manual">
+                                        <p>
+                                            Estimated LLM input token count of the output.
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="flex">
+                            <div class="flex-space"></div>
+                            <div class="flex flex--xs">
+                                <span class="text-primary text-l nowrap">
+                                    🖱️ &hairsp;
+                                    <b data-key="interactiveCount">0</b>/<span data-key="targetCount">0</span> interactive
+                                </span>
+                                <div class="tooltip">
+                                    <div class="tooltip-content" popover="manual">
+                                        <p>
+                                            Count of target elements that pass all enabled checks.
+                                            Results are outlined on the page.
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="tabs-header">
+                        <button type="button" data-output="checkInteractivity">
+                            <code>checkInteractivity()</code>
+                        </button>
+                        <button type="button" data-output="filterInteractive">
+                            <code>filterInteractive()</code>
+                        </button>
+                    </div>
+                </div>
+            </section>
+            <div class="resizer" role="separator"></div>
+            <section class="panel">
+                <div class="card hide-l">
+                    <h2>Page</h2>
+                </div>
+                <div class="content content--page">
+                    <demo-page>
+                        <template shadowrootmode="open">
+                            <link rel="stylesheet" href="./demo.page.css">
+                            <main>
+                                <!-- Rendered from HTML input -->
+                            </main>
+                            <div class="overlay" data-overlay aria-hidden="true"></div>
+                        </template>
+                    </demo-page>
+                </div>
+            </section>
+        </main>
+        <footer>
+            <small class="text-dim">
+                &copy; 2026
+                <br class="hide-l">
+                <span class="hide-s"> &ensp; | &ensp;</span>
+                DOM Filtering by Interactivity for LLM-Based Web Agents
+            </small>
+        </footer>
         <script src="./demo.js"></script>
     </body>
 </html>

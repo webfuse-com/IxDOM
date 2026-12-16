@@ -1,44 +1,66 @@
 :host {
-    --space: 1rem;
+    --page-space: 1rem;
 
-    --color-bg: #F1FDFD;
-    --color-bg--mute: #E6F7F5;
-    --color-fg: #092020;
+    --page-color-bg: #FFFFFF;
+    --page-color-fg: #202222;
+    --page-color-pass: #1F9D55;
+    --page-color-fail: #D64545;
 
+    display: block;
     position: relative;
-    background-color: var(--color-bg);
-    color: var(--color-fg);
-    overflow: scroll;
-}
-
-header {
-    padding: var(--space);
-    background-color: var(--color-bg--mute);
+    width: 100%;
+    height: 100%;
+    overflow: auto;
+    background-color: var(--page-color-bg);
+    color: var(--page-color-fg);
 }
 
 main {
-    padding: var(--space);
+    padding: var(--page-space);
+    padding-top: calc(var(--page-space) * 2);
 }
 
-h1 {
-    margin: 0;
+/* Result markers: never hit (pointer-events) and never extending the page (overflow) */
+.overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: hidden;
+    pointer-events: none;
 }
 
-.highlight {
-    box-shadow: 0 0 1rem -0.125rem var(--color-primary);
-
-    animation-name: highlight;
-    animation-duration: 800ms;
-    animation-iteration-count: infinite;
+.marker {
+    position: absolute;
+    box-sizing: border-box;
+    border: 2px solid;
+    border-radius: 2px;
 }
 
-@keyframes highlight {
-    0%, 100% {  
-        transform: scale(1);
-        filter: opacity(1)
-    }
-    50% {
-        transform: scale(1.25);
-        filter: opacity(0.75)
-    }
+.marker--pass {
+    border-color: var(--page-color-pass);
+}
+
+.marker--fail {
+    border-color: var(--page-color-fail);
+    border-style: dashed;
+}
+
+.marker-label {
+    position: absolute;
+    bottom: 100%;
+    left: -2px;
+    padding: 0.1em 0.4em;
+    font-family: "JetBrains Mono", monospace;
+    font-size: 10px;
+    line-height: 1.4;
+    white-space: nowrap;
+    color: #FFFFFF;
+}
+
+.marker--pass .marker-label {
+    background-color: var(--page-color-pass);
+}
+
+.marker--fail .marker-label {
+    background-color: var(--page-color-fail);
 }
