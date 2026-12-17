@@ -8,8 +8,6 @@
 
 ### Example
 
-> Get an idea of how it works: try the 🧪 **[Interactive Demo](./demo/demo.html)** in a local browser.
-
 ``` js
 import { checkInteractivity, filterInteractive } from "@webfuse-com/ixdom";
 
@@ -32,6 +30,12 @@ const surfaceDOMSnapshot = () => {
 };
 ```
 
+<a href="https://webfuse-com.github.io/IxDOM" target="_blank">
+  <img src="./.github/demo.png" alt="Try the Demo">
+</a>
+
+##
+
 ### Integration
 
 #### Module
@@ -40,13 +44,24 @@ const surfaceDOMSnapshot = () => {
 npm install webfuse-com/ixdom
 ```
 
+> Install [jsdom](https://github.com/jsdom/jsdom) to use the library with Node.js:
+> ``` console
+> npm install jsdom
+> ```
+
 ``` js
 import * as IxDOM from "@webfuse-com/ixdom";
 ```
 
-### Shadow DOM
+#### Browser
 
-Checks follow the rendered (flat) tree: slotted elements are assessed within their slot, and `filterInteractive` keeps open shadow roots in the virtual DOM. Closed shadow roots are inspected if attached after `exposeClosedShadowRoots()` (called by the browser bundle). Otherwise, their contents are not filtered, and content slotted into them is assessed as if placed in the host. Closed `<details>` are handled explicitly.
+``` html
+<script src="https://cdn.jsdelivr.net/gh/webfuse-com/D2Snap@main/dist.browser/IxDOM.js"></script>
+```
+
+> The browser bundle exposes the API via the global `window.IxDOM`.
+
+##
 
 ### Usage
 
@@ -114,7 +129,11 @@ type FilterOptions = {
 
 > The `occluded` check temporarily scrolls elements into view (restored once done; the resulting scroll events are suppressed, ahead of page listeners if `observeScrollEvents()` is called before page scripts). With `offViewport` or `offScrolled` enabled, the window or scroll containers, respectively, are not scrolled: elements that pass these checks are partially in view already.
 
+> Checks follow the rendered (flat) tree: slotted elements are assessed within their slot, and `filterInteractive` keeps open shadow roots in the virtual DOM. Closed shadow roots are inspected if attached after `exposeClosedShadowRoots()` (called by the browser bundle). Otherwise, their contents are not filtered, and content slotted into them is assessed as if placed in the host. Closed `<details>` are handled explicitly.
+
 > Read the full [API Documentation](./DOCS.md).
+
+##
 
 ### Experiments
 

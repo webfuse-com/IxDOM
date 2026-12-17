@@ -20,7 +20,6 @@
   </article>
 </div>
 		`.trim();
-	const DEFAULT_TARGET_SELECTOR = "button";
 	const CHECK_PRESETS = {
 		hidden: `
 <button type="button" hidden>Hidden</button>
@@ -81,14 +80,12 @@
 		`
 	};
 	const UPDATE_DEBOUNCE_MS = 100;
-	const MAX_DESCRIPTION_TEXT_LENGTH = 40;
 	const MIN_PANEL_WIDTH_FRACTION = 0.2;
 	const COPY_FEEDBACK_TIMEOUT_MS = 1500;
 	const TOOLTIP_OFFSET = 5;
 	const TOOLTIP_SHOW_TIMEOUT_MS = 200;
 	const TOOLTIP_HIDE_TIMEOUT_MS = 150;
 	const SCREEN_S_MEDIA_QUERY = "(max-width: 920px)";
-	const CHECK_TABLE_COUNT = 2;
 
 	customElements.define("demo-page", class extends HTMLElement {});
 
@@ -98,13 +95,16 @@
 	const pageMain = pageHost.shadowRoot.querySelector("main");
 	const pageOverlay = pageHost.shadowRoot.querySelector("[data-overlay]");
 	const textareaHTMLInput = document.querySelector("textarea[name='html-input']");
-	const textareaCheckOutput = document.querySelector("textarea[name='check-output']");
-	const textareaFilterOutput = document.querySelector("textarea[name='filter-output']");
-	const targetInput = document.querySelector("input[name='target']");
+	const textareaHTMLOutput = document.querySelector("textarea[name='html-output']");
+	const textareaA11yTreeOutput = document.querySelector("textarea[name='a11y-tree-output']");
+	const outputTextareas = [
+		textareaHTMLOutput,
+		textareaA11yTreeOutput
+	];
 	const checkPresetButtons = [ ...document.querySelectorAll("button[data-check-preset]") ];
 	const checkSelectionButtons = [ ...document.querySelectorAll("button[data-check-selection]") ];
 	const checkInputs = [ ...document.querySelectorAll("form[name='checks'] input[type='checkbox']") ];
-	const outputTabs = textareaCheckOutput.closest(".tabs");
+	const outputTabs = textareaHTMLOutput.closest(".tabs");
 	const outputTabButtons = [ ...outputTabs.querySelectorAll(".tabs-header > button") ];
 	const panelContainer = document.querySelector("main");
 	const panels = [ ...document.querySelectorAll(".panel") ];
@@ -118,41 +118,10 @@
 	const clearButtons = [ ...document.querySelectorAll("button[data-clear]") ];
 	const tooltips = [ ...document.querySelectorAll(".tooltip") ];
 
-	const runners = {
-		checkInteractivity: {
-			textareas: [ textareaCheckOutput ],
-			getDuration: () => state.checkDuration,	// Checks run upfront for all panels
-			run: () => {
-				getTargetElements();	// Throws on invalid selector
-
-				return [
-					state.matches
-						.map(({ element, result }) => {
-							return describeElement(element, `(${formatResult(result)})`);
-						})
-						.join("\n")
-						|| "No elements match the target selector."
-				];
-			}
-		},
-		filterInteractive: {
-			textareas: [ textareaFilterOutput ],
-			run: () => {
-				const interactiveDOM = IxDOM.filterInteractive(
-					pageMain,
-					state.checks
-				);
-
-				return [ interactiveDOM.innerHTML.trim() ];
-			}
-		}
-	};
-
 	const state = {
-		matches: [],	// [ { element, result } ]
+		filtered: [],	// [ { element, reason } ]
 		checks: readChecks(),
-		durations: {},
-		checkDuration: 0,
+		duration: undefined,
 		scrollPositions: new WeakMap(),
 		updateTimeout: null
 	};
@@ -167,71 +136,46 @@
 
 	function createCheckRow(name, isChecked) {
 		const id = `check-${name}`;
-		const row = document.createElement("tr");
-		const labelCell = document.createElement("td");
-		const inputCell = document.createElement("td");
-		const presetCell = document.createElement("td");
 		const label = document.createElement("label");
 		const code = document.createElement("code");
+		const space = document.createElement("span");
 		const input = document.createElement("input");
+		const presetButton = document.createElement("button");
 
 		label.htmlFor = id;
 		code.textContent = name;
+		space.className = "flex-space";
 		input.type = "checkbox";
 		input.id = id;
 		input.name = name;
 		input.checked = isChecked;
+		presetButton.type = "button";
+		presetButton.className = "button button--s button--dim";
+		presetButton.textContent = "Try";
+		presetButton.disabled = !CHECK_PRESETS[name];
 
-		if(CHECK_PRESETS[name]) {
-			const button = document.createElement("button");
+		// Keep an invisible placeholder without preset, so checkboxes align
+		CHECK_PRESETS[name]
+			? (presetButton.dataset.checkPreset = name)
+			: presetButton.classList.add("invisible");
 
-			button.type = "button";
-			button.className = "button button--s button--dim";
-			button.dataset.checkPreset = name;
-			button.textContent = "Try";
+		label.append(code, space, input, presetButton);
 
-			presetCell.appendChild(button);
-		}
-
-		label.appendChild(code);
-		labelCell.appendChild(label);
-		inputCell.appendChild(input);
-		row.append(labelCell, inputCell, presetCell);
-
-		return row;
+		return label;
 	}
 
 	function renderChecks() {
 		const form = document.querySelector("form[name='checks']");
 		const defaults = getDefaultChecks();
-		const names = Object.keys(defaults);
+		const list = document.createElement("div");
 
-		if(!names.length) {
-			const message = document.createElement("small");
+		list.className = "checks-list";
+		list.append(
+			...Object.keys(defaults)
+				.map(name => createCheckRow(name, defaults[name]))
+		);
 
-			message.className = "text-dim";
-			message.textContent = window.IxDOM
-				? "No checks available (IxDOM.DEFAULT_INTERACTIVITY_CHECKS is empty)."
-				: "IxDOM failed to load: no checks available.";
-
-			form.appendChild(message);
-
-			return;
-		}
-
-		const rowsPerTable = Math.ceil(names.length / CHECK_TABLE_COUNT);
-
-		for(let i = 0; i < names.length; i += rowsPerTable) {
-			const table = document.createElement("table");
-
-			names
-				.slice(i, i + rowsPerTable)
-				.forEach(name => {
-					table.appendChild(createCheckRow(name, defaults[name]));
-				});
-
-			form.appendChild(table);
-		}
+		form.appendChild(list);
 	}
 
 	function formatNumber(num) {
@@ -246,54 +190,23 @@
 			: `${formatNumber(bytes)} B`;
 	}
 
-	function getDirectText(element) {
-		return [ ...element.childNodes ]
-			.filter(node => node.nodeType == Node.TEXT_NODE)
-			.map(node => node.textContent.trim())
-			.filter(Boolean)
-			.join(" ");
-	}
+	function getAccessibilityTreeRepresentation(dom) {
+		const tree = new AccessibilityTree(dom)
+			.build()
+			.toString({
+				collapseEmptyProperties: true,
+				sourceStringCb: () => undefined	// Omit (verbose) source selectors
+			});
 
-	function getElementIndex(element) {
-		const index = [ ...pageMain.querySelectorAll("*") ].indexOf(element);
-
-		return (index >= 0) ? index : "–";
-	}
-
-	function describeElement(element, annotation) {
-		const text = getDirectText(element);
-		const truncatedText = (text.length > MAX_DESCRIPTION_TEXT_LENGTH)
-			? `${text.slice(0, MAX_DESCRIPTION_TEXT_LENGTH)}…`
-			: text;
-
-		return [
-			`[${getElementIndex(element)}]`,
-			...(annotation ? [ annotation ] : []),
-			element.tagName.toUpperCase(),
-			...(truncatedText ? [ `"${truncatedText}"` ] : [])
-		].join(" ");
-	}
-
-	function formatResult(result) {
-		return result.isInteractive
-			? "✓"
-			: `✕ ${result.reason}`;
+		return jsyaml.dump(JSON.parse(tree), {
+			lineWidth: -1
+		});
 	}
 
 	function readChecks() {
 		return Object.fromEntries(
 			checkInputs.map(input => [ input.name, input.checked ])
 		);
-	}
-
-	function getTargetElements() {
-		const selector = targetInput.value.trim() || DEFAULT_TARGET_SELECTOR;
-
-		try {
-			return [ ...pageMain.querySelectorAll(selector) ];
-		} catch {
-			throw new Error(`Invalid target selector '${selector}'.`);
-		}
 	}
 
 	function updateMeta(meta) {
@@ -307,19 +220,16 @@
 	}
 
 	function updateResultMeta() {
-		const view = outputTabs.querySelector(".tabs-body > .active");
+		const textarea = outputTabs.querySelector(".tabs-body > .active textarea");
 
-		if(!view) return;
+		if(!textarea) return;
 
-		const name = view.dataset.output;
-		const textarea = view.querySelector("textarea");
-		const duration = state.durations[name];
 		const hasResult = textarea.value && !textarea.classList.contains("error");
 		const inputSize = new Blob([ textareaHTMLInput.value ]).size;
 		const outputSize = hasResult ? new Blob([ textarea.value ]).size : 0;
 
 		updateMeta({
-			duration: (duration !== undefined) ? formatNumber(duration) : "–",
+			duration: (state.duration !== undefined) ? formatNumber(state.duration) : "–",
 			sizeRatio: (hasResult && inputSize) ? Math.round(outputSize / inputSize * 100) : "–",
 			outputSize: hasResult ? formatBytes(outputSize) : "–",
 			inputSize: formatBytes(inputSize),
@@ -344,8 +254,8 @@
 		const originLeft = hostRect.left + pageHost.clientLeft - pageHost.scrollLeft;
 		const originTop = hostRect.top + pageHost.clientTop - pageHost.scrollTop;
 
-		state.matches
-			.forEach(({ element, result }) => {
+		state.filtered
+			.forEach(({ element, reason }) => {
 				const rect = element.getBoundingClientRect();
 
 				if(!rect.width || !rect.height) return;
@@ -353,53 +263,82 @@
 				const marker = document.createElement("div");
 				const label = document.createElement("span");
 
-				marker.className = `marker ${result.isInteractive ? "marker--pass" : "marker--fail"}`;
+				marker.className = "marker marker--fail";
 				marker.style.left = `${rect.left - originLeft}px`;
 				marker.style.top = `${rect.top - originTop}px`;
 				marker.style.width = `${rect.width}px`;
 				marker.style.height = `${rect.height}px`;
 				label.className = "marker-label";
-				label.textContent = `[${getElementIndex(element)}] (${formatResult(result)})`;
+				label.textContent = reason;
 
 				marker.appendChild(label);
 				pageOverlay.appendChild(marker);
 			});
 	}
 
-	function updateInteractivity() {
+	function updateResults() {
 		clearTimeout(state.updateTimeout);
 
-		let elements = [];
-		try {
-			elements = getTargetElements();
-		} catch {}
+		const filtered = [];
+
+		let values;
+		let isError = false;
+		let keptCount = 0;
 
 		const start = performance.now();
+		try {
+			const interactiveDOM = IxDOM.filterInteractive(
+				pageMain,
+				state.checks,
+				{
+					onNonInteractive: (element, reason) => {
+						(element !== pageMain)
+							&& filtered.push({ element, reason });
+					}
+				}
+			);
 
-		state.matches = window.IxDOM
-			? elements
-				.map(element => ({
-					element,
-					result: IxDOM.checkInteractivity(element, state.checks)
-				}))
-			: [];
+			keptCount = interactiveDOM.querySelectorAll("*").length;
+			values = [
+				interactiveDOM.innerHTML.trim(),
+				getAccessibilityTreeRepresentation(interactiveDOM)
+			];
+		} catch(err) {
+			values = outputTextareas.map(() => err?.message ?? String(err));
+			isError = true;
+		}
+		const duration = performance.now() - start;
 
-		state.checkDuration = performance.now() - start;
+		state.filtered = filtered;
 
 		renderMarkers();
 
+		const elementCount = pageMain.querySelectorAll("*").length;
+
 		updateMeta({
-			targetCount: formatNumber(state.matches.length),
-			interactiveCount: formatNumber(
-				state.matches
-					.filter(({ result }) => result.isInteractive)
-					.length
-			)
+			keptRatio: elementCount ? Math.round(keptCount / elementCount * 100) : "–",
+			keptCount: formatNumber(keptCount),
+			elementCount: formatNumber(elementCount)
 		});
 
-		// All results update at once (live)
-		Object.keys(runners)
-			.forEach(run);
+		// Unchanged output keeps the displayed state (incl. duration) stable
+		// (always record once: browsers may restore textarea values upon reload)
+		const isUnchanged = outputTextareas
+			.every((textarea, i) => {
+				return textarea.value === values[i]
+					&& textarea.classList.contains("error") === isError;
+			});
+
+		if(!isUnchanged || state.duration === undefined) {
+			outputTextareas
+				.forEach((textarea, i) => {
+					textarea.value = values[i];
+
+					textarea.classList.toggle("error", isError);
+				});
+
+			state.duration = duration;
+		}
 
 		updateResultMeta();	// Input size may change with unchanged output
 	}
@@ -407,7 +346,7 @@
 	function scheduleUpdate() {
 		clearTimeout(state.updateTimeout);
 
-		state.updateTimeout = setTimeout(updateInteractivity, UPDATE_DEBOUNCE_MS);
+		state.updateTimeout = setTimeout(updateResults, UPDATE_DEBOUNCE_MS);
 	}
 
 	function renderPage() {
@@ -435,44 +374,6 @@
 
 		scheduleUpdate();
 	}
-
-	function run(name) {
-		const { textareas, run, getDuration } = runners[name];
-
-		let values;
-		let isError = false;
-
-		const start = performance.now();
-		try {
-			values = run();
-		} catch(err) {
-			values = textareas.map(() => err?.message ?? String(err));
-			isError = true;
-		}
-		const duration = getDuration?.() ?? (performance.now() - start);
-
-		// Unchanged output keeps the displayed state (incl. duration) stable
-		const isUnchanged = textareas
-			.every((textarea, i) => {
-				return textarea.value === values[i]
-					&& textarea.classList.contains("error") === isError;
-			});
-
-		// (always record once: browsers may restore textarea values upon reload)
-		if(isUnchanged && state.durations[name] !== undefined) return;
-
-		textareas
-			.forEach((textarea, i) => {
-				textarea.value = values[i];
-
-				textarea.classList.toggle("error", isError);
-			});
-
-		state.durations[name] = duration;
-
-		updateResultMeta();
-	}
-
 
 	function setupTabs() {
 		tabs
@@ -552,10 +453,6 @@
 		textareaHTMLInput.addEventListener("input", renderPage);
 	}
 
-	function setupTarget() {
-		targetInput.addEventListener("input", scheduleUpdate);
-	}
-
 	function setupChecks() {
 		checkInputs
 			.forEach(input => {
@@ -571,15 +468,12 @@
 			.forEach(button => {
 				button
 					.addEventListener("click", () => {
-						const selection = button.dataset.checkSelection;
+						const isChecked = (button.dataset.checkSelection === "all");
 
 						setChecks(
 							Object.fromEntries(
-								Object.entries(getDefaultChecks())
-									.map(([ name, isDefault ]) => [
-										name,
-										(selection === "defaults") ? isDefault : (selection === "all")
-									])
+								Object.keys(getDefaultChecks())
+									.map(name => [ name, isChecked ])
 							)
 						);
 					});
@@ -780,14 +674,12 @@
 	setupCopyButtons();
 	setupClearButtons();
 	setupHTMLInput();
-	setupTarget();
 	setupChecks();
 	setupLiveUpdates();
 	setupTooltips();
 	setupResizers();
 
 	textareaHTMLInput.value ||= DEFAULT_HTML_INPUT;
-	targetInput.value ||= DEFAULT_TARGET_SELECTOR;
 
 	renderPage();
 	updateResultMeta();

@@ -373,6 +373,7 @@ demo-page {
 .tabs-header {
     display: flex;
     border-top: 2px solid var(--color-bg-dim);
+    overflow-x: auto;
 }
 
 .tabs-header button {
@@ -382,8 +383,8 @@ demo-page {
     border-radius: 0.3em;
     background-color: transparent;
     color: var(--color-fg);
-    font-family: inherit;
-    font-size: 0.9rem;
+    font-size: 1rem;
+    white-space: nowrap;
     cursor: pointer;
 }
 
@@ -436,6 +437,15 @@ demo-page {
 .stack--xs,
 .stack--xs > .flex {
     row-gap: calc(var(--space-xs) / 2);
+}
+
+.checks-list {
+    flex: 1 1 auto;
+    display: grid;
+    /* Two columns at most; one where two do not fit */
+    grid-template-columns: repeat(auto-fit, minmax(max(12rem, calc((100% - var(--space-m)) / 2)), 1fr));
+    gap: var(--space-xs) var(--space-m);
+    min-width: 0;
 }
 
 .copy-button, .clear-button {
@@ -557,6 +567,10 @@ body.resizing .resizer::before {
 
 .hide {
     display: none !important;
+}
+
+.invisible {
+    visibility: hidden;
 }
 
 .hide-l {

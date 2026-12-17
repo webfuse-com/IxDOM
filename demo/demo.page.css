@@ -3,7 +3,6 @@
 
     --page-color-bg: #FFFFFF;
     --page-color-fg: #202222;
-    --page-color-pass: #1F9D55;
     --page-color-fail: #D64545;
 
     display: block;
@@ -36,10 +35,6 @@ main {
     border-radius: 2px;
 }
 
-.marker--pass {
-    border-color: var(--page-color-pass);
-}
-
 .marker--fail {
     border-color: var(--page-color-fail);
     border-style: dashed;
@@ -55,10 +50,6 @@ main {
     line-height: 1.4;
     white-space: nowrap;
     color: #FFFFFF;
-}
-
-.marker--pass .marker-label {
-    background-color: var(--page-color-pass);
 }
 
 .marker--fail .marker-label {
