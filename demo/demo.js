@@ -89,8 +89,6 @@
 
 	customElements.define("demo-page", class extends HTMLElement {});
 
-	renderChecks();
-
 	const pageHost = document.querySelector("demo-page");
 	const pageMain = pageHost.shadowRoot.querySelector("main");
 	const pageOverlay = pageHost.shadowRoot.querySelector("[data-overlay]");
@@ -126,57 +124,6 @@
 		updateTimeout: null
 	};
 
-
-	function getDefaultChecks() {
-		return Object.fromEntries(
-			Object.entries(window.IxDOM?.DEFAULT_INTERACTIVITY_CHECKS ?? {})
-				.map(([ name, isDefault ]) => [ name, !!isDefault ])
-		);
-	}
-
-	function createCheckRow(name, isChecked) {
-		const id = `check-${name}`;
-		const label = document.createElement("label");
-		const code = document.createElement("code");
-		const space = document.createElement("span");
-		const input = document.createElement("input");
-		const presetButton = document.createElement("button");
-
-		label.htmlFor = id;
-		code.textContent = name;
-		space.className = "flex-space";
-		input.type = "checkbox";
-		input.id = id;
-		input.name = name;
-		input.checked = isChecked;
-		presetButton.type = "button";
-		presetButton.className = "button button--s button--dim";
-		presetButton.textContent = "Try";
-		presetButton.disabled = !CHECK_PRESETS[name];
-
-		// Keep an invisible placeholder without preset, so checkboxes align
-		CHECK_PRESETS[name]
-			? (presetButton.dataset.checkPreset = name)
-			: presetButton.classList.add("invisible");
-
-		label.append(code, space, input, presetButton);
-
-		return label;
-	}
-
-	function renderChecks() {
-		const form = document.querySelector("form[name='checks']");
-		const defaults = getDefaultChecks();
-		const list = document.createElement("div");
-
-		list.className = "checks-list";
-		list.append(
-			...Object.keys(defaults)
-				.map(name => createCheckRow(name, defaults[name]))
-		);
-
-		form.appendChild(list);
-	}
 
 	function formatNumber(num) {
 		return num.toLocaleString("en-US", {
@@ -472,8 +419,7 @@
 
 						setChecks(
 							Object.fromEntries(
-								Object.keys(getDefaultChecks())
-									.map(name => [ name, isChecked ])
+								checkInputs.map(input => [ input.name, isChecked ])
 							)
 						);
 					});

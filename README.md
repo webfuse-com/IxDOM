@@ -4,7 +4,7 @@
 
 > *Interactivity is defined hierarchically in terms of an element's application state: an element is (visually) perceivable if it is exposed to the user through the GUI. A perceivable element is further interactive if it is not excluded from user input. Both humans and LLM-based web agents judge interactivity heuristically; responsivity can only be established through actual interaction, i.e., dispatching input actions.*
 > 
-> Responsive ⊂ **Interactive** ⊂ All Elements
+> Responsive ⊆ **Interactive** ⊆ All Elements
 
 ### Example
 
@@ -163,9 +163,9 @@ npm run test:<SUITE> -- [<FLAG>*]
 
 | Suite | Note |
 | :- | :- |
-| `checkInteractivity` | _Per-check fixtures (`test/checkInteractivity/*.test.html`)_ |
-| `filterInteractive` | _Virtual DOM fixtures (`test/filterInteractive/*.test.html`)_ |
-| `scrollEvents` | _Scroll restoration and event suppression of the `occluded` check_ |
+| `checkInteractivity` | Per-check fixtures (`test/checkInteractivity/*.test.html`) |
+| `filterInteractive` | Virtual DOM fixtures (`test/filterInteractive/*.test.html`) |
+| `scrollEvents` | Scroll restoration and event suppression of the `occluded` check |
 
 | Flag | Description | Default |
 | :- | :- | :- |
@@ -218,7 +218,7 @@ npm run eval:webarena:_summarize -- <results-date>
 ##
 
 <p align="center">
-  <strong>Beyond Markup: DOM Filtering by Interactivity for LLM-Based Web Agents</strong>
+  <strong>Beyond Markup: Interactivity-Aware DOM Filtering for LLM-Based Web Agents</strong>
   <br>
   <sub><a href="https://github.com/t-ski" target="_blank">Thassilo M. Schiepanski</a></sub>
   &hairsp;

@@ -55,7 +55,248 @@
                         <button type="button" class="button button--dim button--s" data-check-selection="none">None</button>
                     </div>
                     <form name="checks">
-                        <!-- Generated from IxDOM.DEFAULT_INTERACTIVITY_CHECKS -->
+                        <div class="checks-list">
+                            <label for="check-disconnected">
+                                <div class="tooltip">
+                                    <div class="tooltip-content" popover="manual">
+                                        <p>
+                                            Element is not connected to the document.
+                                        </p>
+                                    </div>
+                                </div>
+                                <code>
+                                    disconnected
+                                </code>
+                                <span class="flex-space"></span>
+                                <input type="checkbox" id="check-disconnected" name="disconnected" checked>
+                                <button type="button" class="button button--s button--dim invisible" disabled>Try</button>
+                            </label>
+                            <label for="check-modalBlocked">
+                                <div class="tooltip">
+                                    <div class="tooltip-content" popover="manual">
+                                        <p>
+                                            Element lies outside of the top open modal dialog, which blocks interaction with the rest of the page.
+                                        </p>
+                                    </div>
+                                </div>
+                                <code>
+                                    modalBlocked
+                                </code>
+                                <span class="flex-space"></span>
+                                <input type="checkbox" id="check-modalBlocked" name="modalBlocked" checked>
+                                <button type="button" class="button button--s button--dim invisible" disabled>Try</button>
+                            </label>
+                            <label for="check-hidden">
+                                <div class="tooltip">
+                                    <div class="tooltip-content" popover="manual">
+                                        <p>
+                                            Element or an ancestor has the <code>hidden</code> attribute, and is therefore not displayed.
+                                        </p>
+                                    </div>
+                                </div>
+                                <code>
+                                    hidden
+                                </code>
+                                <span class="flex-space"></span>
+                                <input type="checkbox" id="check-hidden" name="hidden" checked>
+                                <button type="button" class="button button--s button--dim" data-check-preset="hidden">Try</button>
+                            </label>
+                            <label for="check-inert">
+                                <div class="tooltip">
+                                    <div class="tooltip-content" popover="manual">
+                                        <p>
+                                            Element or an ancestor is <code>inert</code> (up to the closest modal dialog).
+                                        </p>
+                                    </div>
+                                </div>
+                                <code>
+                                    inert
+                                </code>
+                                <span class="flex-space"></span>
+                                <input type="checkbox" id="check-inert" name="inert" checked>
+                                <button type="button" class="button button--s button--dim" data-check-preset="inert">Try</button>
+                            </label>
+                            <label for="check-disabled">
+                                <div class="tooltip">
+                                    <div class="tooltip-content" popover="manual">
+                                        <p>
+                                            Element or an ancestor matches <code>:disabled</code>, e.g., via a disabled <code>FIELDSET</code>.
+                                        </p>
+                                    </div>
+                                </div>
+                                <code>
+                                    disabled
+                                </code>
+                                <span class="flex-space"></span>
+                                <input type="checkbox" id="check-disabled" name="disabled" checked>
+                                <button type="button" class="button button--s button--dim" data-check-preset="disabled">Try</button>
+                            </label>
+                            <label for="check-invisible">
+                                <div class="tooltip">
+                                    <div class="tooltip-content" popover="manual">
+                                        <p>
+                                            Element has <code>visibility: hidden</code> or <code>visibility: collapse</code>.
+                                        </p>
+                                    </div>
+                                </div>
+                                <code>
+                                    invisible
+                                </code>
+                                <span class="flex-space"></span>
+                                <input type="checkbox" id="check-invisible" name="invisible" checked>
+                                <button type="button" class="button button--s button--dim" data-check-preset="invisible">Try</button>
+                            </label>
+                            <label for="check-unclickable">
+                                <div class="tooltip">
+                                    <div class="tooltip-content" popover="manual">
+                                        <p>
+                                            Element has <code>pointer-events: none</code>, and no enclosing control receives the click instead.
+                                        </p>
+                                    </div>
+                                </div>
+                                <code>
+                                    unclickable
+                                </code>
+                                <span class="flex-space"></span>
+                                <input type="checkbox" id="check-unclickable" name="unclickable" checked>
+                                <button type="button" class="button button--s button--dim" data-check-preset="unclickable">Try</button>
+                            </label>
+                            <label for="check-unrendered">
+                                <div class="tooltip">
+                                    <div class="tooltip-content" popover="manual">
+                                        <p>
+                                            Element or an ancestor is not rendered, e.g., via <code>display: none</code>, a closed <code>DETAILS</code>, a parent with <code>content-visibility: hidden</code>, an unslotted shadow host child, or an SVG resource element.
+                                        </p>
+                                    </div>
+                                </div>
+                                <code>
+                                    unrendered
+                                </code>
+                                <span class="flex-space"></span>
+                                <input type="checkbox" id="check-unrendered" name="unrendered" checked>
+                                <button type="button" class="button button--s button--dim" data-check-preset="unrendered">Try</button>
+                            </label>
+                            <label for="check-collapsed">
+                                <div class="tooltip">
+                                    <div class="tooltip-content" popover="manual">
+                                        <p>
+                                            Element has no area, and its content does not overflow (empty, clipping overflow, or skipped contents).
+                                        </p>
+                                    </div>
+                                </div>
+                                <code>
+                                    collapsed
+                                </code>
+                                <span class="flex-space"></span>
+                                <input type="checkbox" id="check-collapsed" name="collapsed" checked>
+                                <button type="button" class="button button--s button--dim" data-check-preset="collapsed">Try</button>
+                            </label>
+                            <label for="check-clipped">
+                                <div class="tooltip">
+                                    <div class="tooltip-content" popover="manual">
+                                        <p>
+                                            Element lies outside of a clipping ancestor, or out of reach of any scrolling (incl. the document).
+                                        </p>
+                                    </div>
+                                </div>
+                                <code>
+                                    clipped
+                                </code>
+                                <span class="flex-space"></span>
+                                <input type="checkbox" id="check-clipped" name="clipped" checked>
+                                <button type="button" class="button button--s button--dim" data-check-preset="clipped">Try</button>
+                            </label>
+                            <label for="check-occluded">
+                                <div class="tooltip">
+                                    <div class="tooltip-content" popover="manual">
+                                        <p>
+                                            Element is covered by other elements at all sampled points.
+                                        </p>
+                                    </div>
+                                </div>
+                                <code>
+                                    occluded
+                                </code>
+                                <span class="flex-space"></span>
+                                <input type="checkbox" id="check-occluded" name="occluded" checked>
+                                <button type="button" class="button button--s button--dim" data-check-preset="occluded">Try</button>
+                            </label>
+                            <label for="check-offScrolled">
+                                <div class="tooltip">
+                                    <div class="tooltip-content" popover="manual">
+                                        <p>
+                                            Element is scrolled out of view within a scroll container, but could be scrolled to.
+                                        </p>
+                                    </div>
+                                </div>
+                                <code>
+                                    offScrolled
+                                </code>
+                                <span class="flex-space"></span>
+                                <input type="checkbox" id="check-offScrolled" name="offScrolled">
+                                <button type="button" class="button button--s button--dim" data-check-preset="offScrolled">Try</button>
+                            </label>
+                            <label for="check-offViewport">
+                                <div class="tooltip">
+                                    <div class="tooltip-content" popover="manual">
+                                        <p>
+                                            Element lies outside of the current viewport.
+                                        </p>
+                                    </div>
+                                </div>
+                                <code>
+                                    offViewport
+                                </code>
+                                <span class="flex-space"></span>
+                                <input type="checkbox" id="check-offViewport" name="offViewport">
+                                <button type="button" class="button button--s button--dim" data-check-preset="offViewport">Try</button>
+                            </label>
+                            <label for="check-ariaHidden">
+                                <div class="tooltip">
+                                    <div class="tooltip-content" popover="manual">
+                                        <p>
+                                            Element or an ancestor has <code>aria-hidden="true"</code>. Might only matter for non-GUI navigation.
+                                        </p>
+                                    </div>
+                                </div>
+                                <code>
+                                    ariaHidden
+                                </code>
+                                <span class="flex-space"></span>
+                                <input type="checkbox" id="check-ariaHidden" name="ariaHidden">
+                                <button type="button" class="button button--s button--dim" data-check-preset="ariaHidden">Try</button>
+                            </label>
+                            <label for="check-ariaDisabled">
+                                <div class="tooltip">
+                                    <div class="tooltip-content" popover="manual">
+                                        <p>
+                                            Element or a focusable ancestor has <code>aria-disabled="true"</code>. Semantic only: the element remains operable.
+                                        </p>
+                                    </div>
+                                </div>
+                                <code>
+                                    ariaDisabled
+                                </code>
+                                <span class="flex-space"></span>
+                                <input type="checkbox" id="check-ariaDisabled" name="ariaDisabled">
+                                <button type="button" class="button button--s button--dim" data-check-preset="ariaDisabled">Try</button>
+                            </label>
+                            <label for="check-transparent">
+                                <div class="tooltip">
+                                    <div class="tooltip-content" popover="manual">
+                                        <p>
+                                            Element or an ancestor has <code>opacity: 0</code>. The element is still hit and operable.
+                                        </p>
+                                    </div>
+                                </div>
+                                <code>
+                                    transparent
+                                </code>
+                                <span class="flex-space"></span>
+                                <input type="checkbox" id="check-transparent" name="transparent">
+                                <button type="button" class="button button--s button--dim" data-check-preset="transparent">Try</button>
+                            </label>
+                        </div>
                     </form>
                 </div>
             </section>
@@ -170,7 +411,7 @@
                 &copy; 2026
                 <br class="hide-l">
                 <span class="hide-s"> &ensp; | &ensp;</span>
-                Beyond Markup: DOM Filtering by Interactivity for LLM-Based Web Agents
+                Beyond Markup: Interactivity-Aware DOM Filtering for LLM-Based Web Agents
             </small>
         </footer>
         <script>

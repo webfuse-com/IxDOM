@@ -37,7 +37,7 @@ main {
 
 .marker--fail {
     border-color: var(--page-color-fail);
-    border-style: dashed;
+    border-style: dotted;
 }
 
 .marker-label {
